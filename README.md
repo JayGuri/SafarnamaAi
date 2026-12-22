@@ -145,8 +145,8 @@ the database.
    | `NEXT_PUBLIC_SITE_URL` | Only for a custom domain. Used in canonical links, the sitemap and share previews |
 
 4. **Connect them:** on Render, set `ALLOWED_ORIGINS` and `PUBLIC_URL` to the Vercel address.
-5. **Keep it awake:** Render's free plan sleeps after 15 idle minutes and takes about a minute to wake. Set the GitHub Actions variable
-   `API_HEALTH_URL` to `https://your-api.onrender.com/api/health` and
+5. **Keep it awake:** Render's free plan sleeps after 15 idle minutes and takes about a minute to wake. The API visits its own
+   address every 10 minutes to stay up. As a backup that also wakes it after a failure, set the GitHub Actions variable `API_HEALTH_URL` to `https://your-api.onrender.com/api/health` and
    [keep-warm.yml](.github/workflows/keep-warm.yml) will ping it.
 
 **Google sign-in (optional).** Create a *Web application* OAuth client in Google Cloud with the redirect address

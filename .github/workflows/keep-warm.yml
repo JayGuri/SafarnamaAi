@@ -1,6 +1,7 @@
 # Render's free plan puts the API to sleep after 15 idle minutes, and waking it takes about a
-# minute. Pinging the health check every 10 minutes keeps it awake (one service running all
-# month fits in the free plan's 750 hours). GitHub may delay scheduled runs by a few minutes.
+# minute. The API visits itself every 10 minutes to stay awake (backend/app/main.py; one service
+# running all month fits in the free plan's 750 hours). This is only the backup that wakes it after a
+# failure: GitHub really runs this schedule every few hours, not every 10 minutes.
 name: Keep API warm
 on:
   schedule:

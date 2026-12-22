@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # Free key (3,000 lookups a day, no card) from https://myprojects.geoapify.com
     geoapify_key: str = ""
 
+    # Render sets this to the service's public address. The API visits itself there so the free plan never sleeps.
+    render_external_url: str = ""
+    keep_awake_every_s: float = 600  # Render sleeps after 15 idle minutes
+
     # Free data sources (override to self-hosted instances if you outgrow the public ones)
     photon_url: str = "https://photon.komoot.io"
     nominatim_url: str = "https://nominatim.openstreetmap.org"

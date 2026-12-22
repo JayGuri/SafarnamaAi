@@ -144,3 +144,21 @@ def test_throttle_take_holds_under_simultaneous_requests():
 
     with ThreadPoolExecutor(16) as pool:
         assert sum(pool.map(attempt, range(200))) == 5
+
+
+def test_api_keeps_itself_awake_on_render(settings):
+    import time
+
+    import httpx
+    import respx
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    settings.render_external_url, settings.keep_awake_every_s = "https://api.example.com", 0.01
+    with respx.mock(assert_all_called=False) as mock:
+        ping = mock.get("https://api.example.com/api/health").mock(
+            side_effect=[httpx.ConnectError("x"), *[httpx.Response(200)] * 999])
+        with TestClient(create_app(settings)):
+            time.sleep(0.5)
+    assert ping.call_count >= 2  # and a failed visit doesn't stop the next one

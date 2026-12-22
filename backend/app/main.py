@@ -64,6 +64,15 @@ def run_migrations(database_url: str, revision: str = "head") -> None:
     command.upgrade(cfg, revision)
 
 
+async def keep_awake(http: httpx.AsyncClient, s: Settings) -> None:
+    while True:
+        await asyncio.sleep(s.keep_awake_every_s)
+        try:
+            await http.get(f"{s.render_external_url.rstrip('/')}/api/health")
+        except httpx.HTTPError as exc:
+            log.warning("keep-awake visit failed: %s", type(exc).__name__)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     s = settings or get_settings()
     configure_logging(s)
@@ -92,6 +101,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.llm = LLM(s, http) if s.llm_configured else None
             app.state.planner = Planner(app.state.llm, app.state.geo, http, s, sm)
             log.info("started env=%s llm=%s", s.app_env, app.state.llm.label if app.state.llm else "none")
+            if s.render_external_url:
+                task = asyncio.create_task(keep_awake(http, s))
+                app.state.tasks.add(task)
             yield
             for task in list(app.state.tasks):
                 task.cancel()
