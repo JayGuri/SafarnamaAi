@@ -33,7 +33,9 @@ jobs:
         run: pytest -q
         env:
           TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/puja
-      - run: pip-audit --skip-editable
+      # CVE-2026-137940: a crash in Pillow's ImageMath, which this app never calls. No fixed release exists
+      # yet (December 2026); drop the exception when there is one.
+      - run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest

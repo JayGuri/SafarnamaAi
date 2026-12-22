@@ -96,8 +96,8 @@ Run on Windows 11 against a production build of the web app and the API with a c
 
 | Check | Result |
 |---|---|
-| Backend tests, SQLite | 67 passed; ruff clean |
-| Backend tests, Postgres 17 (Docker) | 67 passed, including the new migration |
+| Backend tests, SQLite | 72 passed; ruff clean |
+| Backend tests, Postgres 17 (Docker) | 72 passed, including the new migration |
 | Frontend tests, types, lint, build | 21 passed; all clean |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | Lighthouse, phone: planner, Jaipur guide | 100 for accessibility, best practices and SEO |

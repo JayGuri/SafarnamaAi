@@ -6,7 +6,8 @@ import { serverGet } from "@/lib/server-api";
 import { OG_IMAGE } from "@/lib/site";
 
 type Props = { params: Promise<{ shareId: string }> };
-const load = (id: string) => serverGet<SharedTrip>(`/shared/${encodeURIComponent(id)}`);
+// Never cached: a link the owner has switched off must stop working at once.
+const load = (id: string) => serverGet<SharedTrip>(`/shared/${encodeURIComponent(id)}`, 0);
 
 /** The preview a chat app shows for the link. Shared plans stay out of search results: the link is the permission. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

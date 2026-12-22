@@ -31,6 +31,8 @@ T = TypeVar("T", bound=BaseModel)
 class LLMError(Exception):
     """The provider could not produce a valid answer."""
 
+    used = False  # True once a provider has answered: that answer was paid for, even if unusable
+
 
 class LLMQuotaError(LLMError):
     """The provider refused for rate limit or daily quota (HTTP 429)."""
@@ -95,7 +97,11 @@ class LLM:
         schema = inline_refs(model.model_json_schema())
         prompt = user
         for attempt in (1, 2):
-            raw = await self._call(system, prompt, schema, name)
+            try:
+                raw = await self._call(system, prompt, schema, name)
+            except LLMError as exc:
+                exc.used = exc.used or attempt > 1
+                raise
             try:
                 return model.model_validate(raw)
             except ValidationError as exc:
@@ -106,7 +112,9 @@ class LLM:
                 )
                 prompt = (f"{user}\n\nYour previous answer was invalid: {errors}. "
                           "Return a corrected, complete answer that matches the schema.")
-        raise LLMError(f"{name}: output did not match the schema")
+        exc = LLMError(f"{name}: output did not match the schema")
+        exc.used = True
+        raise exc
 
     def _providers(self) -> list[dict]:
         """The primary provider, then any free OpenAI-compatible fallbacks (LLM_FALLBACKS)."""
@@ -116,7 +124,7 @@ class LLM:
         return [first, *({"kind": "openai", **f} for f in extra)]
 
     async def _call(self, system: str, user: str, schema: dict, name: str) -> dict:
-        providers = self._providers()
+        providers, used = self._providers(), False
         for round_ in range(QUOTA_ROUNDS):
             failures, quota, waits = [], False, []
             for i, p in enumerate(providers):
@@ -126,6 +134,7 @@ class LLM:
                 except LLMError as exc:
                     log.warning("llm %s:%s failed: %s", p["kind"], p["model"], exc)
                     failures.append(f"{p['model']}: {exc}")
+                    used = used or exc.used
                     if isinstance(exc, LLMQuotaError):
                         quota = True
                         if not exc.daily:
@@ -138,9 +147,9 @@ class LLM:
             log.info("llm: rate-limited; waiting %.0fs before round %d", wait, round_ + 2)
             await asyncio.sleep(wait)
         # Out of quota anywhere is what the user can act on (wait), so it wins the message.
-        if quota:
-            raise LLMQuotaError("; ".join(failures), daily=not waits)
-        raise LLMError("; ".join(failures))
+        error = LLMQuotaError("; ".join(failures), daily=not waits) if quota else LLMError("; ".join(failures))
+        error.used = used
+        raise error
 
     async def _call_one(self, p: dict, system, user, schema, name, retry: bool) -> dict:
         """One provider. With `retry`, transient failures are retried with backoff; without it
@@ -175,7 +184,9 @@ class LLM:
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 if attempt < tries - 1:
                     continue
-                raise LLMError(f"unparseable provider response: {exc}") from exc
+                error = LLMError(f"unparseable provider response: {exc}")
+                error.used = True
+                raise error from exc
         raise LLMError("provider failed")  # pragma: no cover
 
     async def _anthropic(self, p, system, user, schema, name):

@@ -233,10 +233,13 @@ def refine_trip(trip_id: str, body: MessageIn, request: Request, user: User = De
         try:
             reply, updated = run_async(work())
         except (LLMError, PlanningError, TimeoutError) as exc:
+            message = "The AI planner couldn't answer right now. Your plan is unchanged"
+            # Refunded only if no provider answered: otherwise a request that always fails is unlimited AI.
+            if isinstance(exc, TimeoutError) or getattr(exc, "used", False):
+                raise ApiError(503, "llm_unavailable", f"{message}.") from exc
             refund_quota(db, use)
             raise ApiError(503, "llm_unavailable",
-                           "The AI planner couldn't answer right now. Your plan is unchanged, "
-                           "and this didn't count towards today's limit.") from exc
+                           f"{message}, and this didn't count towards today's limit.") from exc
         version = save_version(db, trip, updated, "refined", reply) if updated else None
         user_msg = TripMessage(trip_id=trip.id, role="user", content=body.content)
         db.add(user_msg)

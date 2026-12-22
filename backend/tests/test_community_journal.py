@@ -109,3 +109,17 @@ def test_upgrade_moves_photos_from_disk_into_the_database(tmp_path, monkeypatch)
         assert conn.execute(text("SELECT id, data FROM photos")).all() == [("p1", b"webp bytes")]
     engine.dispose()
     assert (tmp_path / "uploads" / "kept.webp").exists()  # the file on disk is left alone
+
+
+def test_photo_cap_holds_when_uploads_arrive_together(client, ready_trip, settings):
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings.max_photos = 2
+    entry = client.post(f"/api/trips/{ready_trip['id']}/journal", json={"place_name": "Amber Fort", "note": "x"}).json()
+
+    def upload(_):
+        return client.post(f"/api/journal/{entry['id']}/photos",
+                           files={"file": ("a.png", _png(), "image/png")}).status_code
+
+    with ThreadPoolExecutor(6) as pool:
+        assert sorted(pool.map(upload, range(6))) == [201, 201, 409, 409, 409, 409]

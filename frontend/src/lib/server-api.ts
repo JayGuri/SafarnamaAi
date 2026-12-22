@@ -6,13 +6,13 @@ import { cache } from "react";
  * their own titles. "missing" is a real 404; null means the API didn't answer in time (a free host may be waking
  * up), and the browser then loads the page's data itself.
  */
-export const serverGet = cache(async <T,>(path: string): Promise<T | "missing" | null> => {
+export const serverGet = cache(async <T,>(path: string, revalidate = 60): Promise<T | "missing" | null> => {
   const base = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
   const secret = process.env.PROXY_SECRET;
   try {
     const res = await fetch(`${base}/api${path}`, {
       headers: secret ? { "x-proxy-secret": secret } : {},
-      next: { revalidate: 60 },
+      next: { revalidate },
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 404) return "missing";
@@ -20,4 +20,4 @@ export const serverGet = cache(async <T,>(path: string): Promise<T | "missing" |
   } catch {
     return null;
   }
-}) as <T>(path: string) => Promise<T | "missing" | null>;
+}) as <T>(path: string, revalidate?: number) => Promise<T | "missing" | null>;

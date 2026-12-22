@@ -53,6 +53,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     email = body.email.lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise ApiError(409, "email_taken", "An account with this email already exists")
+    _signups.take(ip)
     user = User(email=email, name=body.name, password_hash=hash_password(body.password))
     db.add(user)
     try:
@@ -60,7 +61,6 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     except IntegrityError as exc:  # concurrent registration with the same email
         db.rollback()
         raise ApiError(409, "email_taken", "An account with this email already exists") from exc
-    _signups.fail(ip)
     start_session(db, user, response, request.app.state.settings)
     return to_user_out(user)
 
@@ -207,6 +207,10 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     email = profile["email"].lower()
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
+        try:
+            _signups.take(client_ip(request))
+        except ApiError:
+            return done("/signin?error=google-limit")
         # No password: the empty hash never verifies, so this account signs in only through Google.
         name = (profile.get("name") or email.split("@")[0]).strip()[:60] or "Traveller"
         user = User(email=email, name=name, password_hash="")

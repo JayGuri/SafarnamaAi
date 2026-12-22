@@ -125,3 +125,22 @@ def test_change_password_signs_other_browsers_out(app, client):
         assert ok.status_code == 204
         assert client.get("/api/auth/me").status_code == 200
         assert other.get("/api/auth/me").status_code == 401
+
+
+def test_throttle_take_holds_under_simultaneous_requests():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.errors import ApiError
+    from app.security import LoginThrottle
+
+    throttle = LoginThrottle(max_failures=5, window_s=60)
+
+    def attempt(_):
+        try:
+            throttle.take("ip")
+        except ApiError:
+            return False
+        return True
+
+    with ThreadPoolExecutor(16) as pool:
+        assert sum(pool.map(attempt, range(200))) == 5

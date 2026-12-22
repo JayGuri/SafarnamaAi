@@ -112,3 +112,16 @@ def test_next_cannot_leave_the_site(google, target):
 def test_google_is_off_until_configured(client):
     assert client.get("/api/meta").json()["google_auth"] is False
     assert client.get("/api/auth/google/start", follow_redirects=False).status_code == 404
+
+
+@respx.mock
+def test_new_google_accounts_are_rationed_but_existing_ones_get_in(google):
+    from app.routers.auth import _signups
+
+    respx.post(TOKEN_URL).respond(json={"access_token": "at"})
+    user = respx.get(USERINFO_URL).respond(json=profile())
+    assert finish(google, start(google)).headers["location"] == "/plan"
+    _signups.fail(*["testclient"] * _signups.max_failures)
+    assert finish(google, start(google)).headers["location"] == "/plan"
+    user.respond(json=profile(email="new@example.com"))
+    assert finish(google, start(google)).headers["location"] == "/signin?error=google-limit"

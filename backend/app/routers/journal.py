@@ -1,3 +1,5 @@
+import threading
+
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,6 +15,7 @@ from .trips import current_itinerary, owned_trip
 
 router = APIRouter(prefix="/api", tags=["journal"])
 MAX_PHOTOS_PER_ENTRY = 12
+_store_lock = threading.Lock()  # ponytail: process-wide; with several API processes lock the user's row
 
 
 def entry_out(e: JournalEntry) -> EntryOut:
@@ -99,23 +102,27 @@ def delete_entry(entry_id: str, user: User = Depends(current_user), db: Session 
     return Response(status_code=204)
 
 
+def _check_room(db: Session, entry_id: str, user: User, limit: int) -> None:
+    photos = select(func.count()).select_from(Photo)
+    if db.scalar(photos.where(Photo.entry_id == entry_id)) >= MAX_PHOTOS_PER_ENTRY:
+        raise ApiError(409, "too_many_photos", f"An entry can hold up to {MAX_PHOTOS_PER_ENTRY} photos")
+    if db.scalar(photos.join(JournalEntry).join(Trip).where(Trip.owner_id == user.id)) >= limit:
+        raise ApiError(409, "storage_full", f"Your journals can hold up to {limit} photos. Delete some to add more")
+
+
 @router.post("/journal/{entry_id}/photos", status_code=201, response_model=PhotoOut)
 def upload_photo(entry_id: str, request: Request, file: UploadFile = File(...),
                        user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = request.app.state.settings
     entry = owned_entry(db, entry_id, user)
-    if len(entry.photos) >= MAX_PHOTOS_PER_ENTRY:
-        raise ApiError(409, "too_many_photos", f"An entry can hold up to {MAX_PHOTOS_PER_ENTRY} photos")
-    stored = db.scalar(select(func.count()).select_from(Photo).join(JournalEntry).join(Trip)
-                       .where(Trip.owner_id == user.id))
-    if stored >= s.max_photos:
-        raise ApiError(409, "storage_full", f"Your journals can hold up to {s.max_photos} photos. "
-                       "Delete some to add more")
+    _check_room(db, entry.id, user, s.max_photos)  # before the slow work
     data = photo_svc.read_capped(file, s.max_photo_bytes)
     webp, width, height = photo_svc.process(data)
     photo = Photo(entry_id=entry.id, data=webp, width=width, height=height, bytes=len(webp))
-    db.add(photo)
-    db.commit()
+    with _store_lock:  # and again as it's stored: several uploads may have been waiting
+        _check_room(db, entry.id, user, s.max_photos)
+        db.add(photo)
+        db.commit()
     return PhotoOut(id=photo.id, url=f"/api/photos/{photo.id}", width=width, height=height)
 
 

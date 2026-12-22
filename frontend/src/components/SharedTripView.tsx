@@ -12,19 +12,20 @@ export function SharedTripView({ shareId, initial }: { shareId: string; initial?
   const [day, setDay] = useState<number | "all">("all");
   const [focus, setFocus] = useState<string | null>(null);
   const shared = useQuery({ queryKey: ["shared", shareId], queryFn: () => api<SharedTrip>(`/shared/${encodeURIComponent(shareId)}`), initialData: initial, staleTime: 60_000 });
+  const revoked = shared.error instanceof ApiError && shared.error.status === 404;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       {shared.isPending && <LoadingBlock label="Loading shared plan" />}
       {shared.isError &&
-        (shared.error instanceof ApiError && shared.error.status === 404 ? (
+        (revoked ? (
           <EmptyState title="This link doesn't work" action={<ButtonLink href="/">Go to Safarnama</ButtonLink>}>
             The owner may have stopped sharing this plan, or the link is incomplete.
           </EmptyState>
         ) : (
           <ErrorState error={shared.error} onRetry={() => shared.refetch()} title="The plan didn't load" />
         ))}
-      {shared.data && (
+      {shared.data && !revoked && (
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3 border-b border-rule pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-1.5">

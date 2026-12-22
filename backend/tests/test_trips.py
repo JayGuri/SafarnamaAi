@@ -196,6 +196,28 @@ def test_failed_refinement_is_refunded_and_one_runs_at_a_time(client, app, ready
     assert client.post(url, json={"content": "hi"}).status_code == 200  # the failure didn't use it up
 
 
+def test_refinement_the_ai_answered_badly_still_counts(client, app, ready_trip, fake_llm, monkeypatch):
+    from app.services.llm import LLMError
+
+    async def unusable(*_):
+        exc = LLMError("did not match the schema")
+        exc.used = True
+        raise exc
+
+    app.state.settings.refinements_per_day = 1
+    url = f"/api/trips/{ready_trip['id']}/messages"
+    monkeypatch.setattr(fake_llm, "json", unusable)
+    assert client.post(url, json={"content": "hi"}).status_code == 503
+    assert client.post(url, json={"content": "hi"}).status_code == 429
+
+
+def test_deleting_an_account_does_not_reset_the_site_wide_cap(client, app, ready_trip):
+    app.state.settings.generations_per_day_total = 1
+    assert client.delete("/api/auth/me").status_code == 204
+    register(client, email="again@example.com")
+    assert client.post("/api/trips", json=trip_body()).json()["error"]["code"] == "site_busy"
+
+
 def test_site_wide_cap_stops_generation(client, app):
     register(client)
     app.state.settings.generations_per_day_total = 0

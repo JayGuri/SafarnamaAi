@@ -88,6 +88,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       {googleError === "google-password" && !formError && (
         <Alert title="This email already has a password">Sign in with your email and password below.</Alert>
       )}
+      {googleError === "google-limit" && !formError && (
+        <Alert title="Too many new accounts from this network">Try again in an hour. Accounts that already exist can still sign in.</Alert>
+      )}
       {google && (
         <>
           {/* A full page load, not fetch: Google's consent screen needs the browser. */}

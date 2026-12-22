@@ -119,6 +119,7 @@ class LoginThrottle:
                  message: str = "Too many failed sign-in attempts. Try again in 15 minutes."):
         self.max_failures, self.window_s, self.message = max_failures, window_s, message
         self._fails: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
 
     def _recent(self, key: str) -> deque[float]:
         q, cutoff = self._fails[key], time.monotonic() - self.window_s
@@ -140,6 +141,12 @@ class LoginThrottle:
                 del self._fails[k]
         for k in keys:
             self._fails[k].append(now)
+
+    def take(self, key: str) -> None:
+        """Check and count in one step, so requests sent at the same moment can't all pass the check."""
+        with self._lock:
+            self.check(key)
+            self.fail(key)
 
     def reset(self, *keys: str) -> None:
         for k in keys:

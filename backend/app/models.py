@@ -206,7 +206,8 @@ class UsageEvent(Base):
     __table_args__ = (Index("ix_usage_user_kind_time", "user_id", "kind", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    user_id: Mapped[str] = mapped_column(_fk("users.id"))
+    # Kept, without its owner, when an account is deleted: it still counts towards the whole site's limit.
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
 
