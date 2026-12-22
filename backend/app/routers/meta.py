@@ -29,7 +29,8 @@ def health():
 @router.get("/health/ready")
 def ready(request: Request, db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
-    return {"status": "ready", "llm_configured": request.app.state.settings.llm_configured}
+    return {"status": "ready", "llm_configured": request.app.state.settings.llm_configured,
+            "place_lookups": request.app.state.geo.status}
 
 
 @router.get("/meta", response_model=MetaOut)

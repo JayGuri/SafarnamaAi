@@ -18,9 +18,11 @@ export function RoutePreview({ origin, destination, className }: { origin: strin
     [d.error, destination],
   ].filter(([e]) => e instanceof ApiError && e.code === "place_not_found");
   const finding = [o.isFetching && origin.trim(), d.isFetching && destination.trim()].filter(Boolean);
+  const unsure = [o.error && origin, d.error && destination].filter(Boolean);
   let caption = "Fill in where you're travelling from and to, and your route appears here.";
   if (from && to) caption = `${from.title} to ${to.title} is about ${Math.round(distanceKm([from.lng, from.lat], [to.lng, to.lat])).toLocaleString("en-IN")} km as the crow flies.`;
   else if (from || to) caption = `${(from ?? to)!.title} is on the globe. Add the other end of the trip to see the route.`;
+  if (unsure.length) caption = `${unsure.join(" and ")} can't be shown on the map just now. You can carry on planning.`;
   if (finding.length) caption = `Finding ${finding.join(" and ")}…`;
   return (
     <aside aria-label="Your route" className={cx("flex flex-col gap-2", className)}>

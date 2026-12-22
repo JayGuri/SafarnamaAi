@@ -172,9 +172,11 @@ export function Globe({
         </p>
       )}
       {(status === "none" || status === "error") && (
-        <p className="absolute inset-0 grid place-items-center p-8 text-center text-white">
-          {status === "none" ? "This browser can't draw the map (it needs WebGL 2). Everything on it is also in the list." : "The map didn't load. Check your connection and reload the page."}
-        </p>
+        <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 p-8 text-center text-white">
+          <p>{status === "none" ? "This browser can't draw the map (it needs WebGL 2). Everything on it is also in the list." : "The map didn't load. The rest of the page still works."}</p>
+          {/* A whole reload: after an update to the site, an open tab asks for map code that no longer exists. */}
+          {status === "error" && <Button size="sm" variant="accent" onClick={() => location.reload()}>Reload the page</Button>}
+        </div>
       )}
       {status === "ready" && !empty && (
         <Button size="sm" variant="secondary" className="absolute top-2.5 left-2.5 shadow-lift" onClick={() => live.current && frame(live.current.map, scene, world)}>

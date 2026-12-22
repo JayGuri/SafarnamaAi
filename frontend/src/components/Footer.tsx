@@ -49,7 +49,7 @@ export function Footer() {
         </nav>
       </div>
       <p className="mx-auto max-w-7xl border-t border-white/20 px-4 py-6 text-sm text-white/80 sm:px-6">
-        Map data © <Ext href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</Ext>, tiles by{" "}
+        Map data © <Ext href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</Ext> and <Ext href="https://www.geonames.org">GeoNames</Ext>, tiles by{" "}
         <Ext href="https://openfreemap.org">OpenFreeMap</Ext>, driving routes by{" "}
         <Ext href="https://project-osrm.org">OSRM</Ext>. Globe imagery by <Ext href="https://visibleearth.nasa.gov">NASA</Ext>. Weather by{" "}
         <Ext href="https://open-meteo.com">Open-Meteo</Ext>. Guides and photos from <Ext href="https://en.wikivoyage.org">Wikivoyage</Ext> and{" "}

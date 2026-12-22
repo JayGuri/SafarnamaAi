@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # OpenAI-compatible endpoints: [{"base_url": "...", "model": "...", "api_key": "..."}]
     llm_fallbacks: str = ""
 
+    # Optional: finds restaurants and hotels when the public OpenStreetMap servers refuse this host.
+    # Free key (3,000 lookups a day, no card) from https://myprojects.geoapify.com
+    geoapify_key: str = ""
+
     # Free data sources (override to self-hosted instances if you outgrow the public ones)
     photon_url: str = "https://photon.komoot.io"
     nominatim_url: str = "https://nominatim.openstreetmap.org"
@@ -77,7 +81,7 @@ class Settings(BaseSettings):
     max_photos: int = 300  # per account; photos live in the database
     max_photo_bytes: int = 8 * 1024 * 1024
     verify_radius_km: float = 60
-    max_region_km: float = 500  # a state or small country searches its own extent, up to this
+    max_region_km: float = 1000  # a state or small country searches its own extent, up to this
 
     @field_validator("llm_fallbacks")
     @classmethod

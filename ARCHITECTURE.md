@@ -13,7 +13,7 @@ for them are recorded inline; `IMPLEMENTATION_LOG.md` records when each landed.
             FastAPI (backend/, port 8000)
                ├─ routers: auth · trips · community · journal · meta · health
                ├─ planner pipeline (in-process asyncio tasks)
-               │     ├─ geocoding   → Photon / Nominatim (OpenStreetMap)
+               │     ├─ geocoding   → shipped gazetteer, then Photon / Geoapify / Nominatim / Wikipedia
                │     ├─ weather     → Open-Meteo forecast / historical archive
                │     ├─ guide text  → Wikivoyage (MediaWiki API)
                │     └─ LLM         → Anthropic Messages API  |  any OpenAI-compatible API
@@ -59,7 +59,8 @@ backend/
     routers/           auth, trips (incl. refinement, versions, sharing), community, journal, meta
     services/
       llm.py           Anthropic + OpenAI-compatible adapters, $ref inlining, retries, repair retry
-      geo.py           Nominatim (1 req/s) + Photon, DB cache; GeoUnavailable ≠ not found
+      gazetteer.py     cities, regions and countries from a shipped GeoNames file (no network)
+      geo.py           places: Photon → Geoapify → Nominatim (1 req/s) → Wikipedia, DB cache; GeoUnavailable ≠ not found
       weather.py       Open-Meteo forecast / archive, WMO codes
       guide.py         Wikivoyage extract, section-aware trimming
       prompts.py       all prompt text; untrusted text fenced in <data> blocks

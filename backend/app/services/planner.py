@@ -3,10 +3,7 @@
 import asyncio
 import contextlib
 import logging
-import re
-import unicodedata
 from datetime import timedelta
-from difflib import SequenceMatcher
 
 import httpx
 from sqlalchemy import select
@@ -35,7 +32,7 @@ from ..schemas import (
     TripRequest,
 )
 from . import prompts
-from .geo import Geocoder, GeoUnavailable
+from .geo import Geocoder, GeoUnavailable, place_key, same_place
 from .guide import fetch_guide
 from .llm import LLM, LLMError, LLMQuotaError
 from .media import picture
@@ -59,22 +56,6 @@ def _minutes(hhmm: str) -> int:
 def _hhmm(minutes: int) -> str:
     minutes = min(minutes, 23 * 60 + 45)
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
-
-
-def place_key(name: str) -> str:
-    """'Café Chocolatti, Calangute' and 'Cafe Chocolatti, Anjuna' are one place: drop the area after
-    the comma, accents, punctuation and a leading 'the'."""
-    s = unicodedata.normalize("NFKD", name.split(",")[0]).encode("ascii", "ignore").decode().lower()
-    s = " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
-    return s.removeprefix("the ")
-
-
-def same_place(a: str, b: str) -> bool:
-    """Exact after normalising, one name extending the other ('Fat Fish' / 'Fat Fish Goa'), or a
-    near spelling ('Club Cabana' / 'Club Cubana')."""
-    a, b = place_key(a), place_key(b)
-    return (a == b or a.startswith(b + " ") or b.startswith(a + " ")
-            or SequenceMatcher(None, a, b).ratio() >= 0.85)
 
 
 def repeated_items(drafts: list[ItemDraft], used: list[str], stays: list[str]) -> list[ItemDraft]:
@@ -233,7 +214,8 @@ class Planner:
                 log.warning("generation %s timed out", trip_id)
                 message = "Planning took too long and was stopped. Please try again."
             elif isinstance(exc, GeoUnavailable):
-                message = "The map service isn't answering right now. Please try again in a few minutes."
+                message = ("We couldn't look that place up just now. Add its country (“Ella, Sri Lanka”), "
+                           "choose a bigger town nearby, or try again in a few minutes.")
             elif isinstance(exc, LLMQuotaError):
                 log.warning("generation %s: llm quota: %s", trip_id, exc)
                 message = ("The AI planner has reached its daily limit. Please try again tomorrow."
@@ -334,6 +316,8 @@ class Planner:
         budget = compute_budget(req, days, lodging, getting_there)
         sources = [Source(label="Map data © OpenStreetMap contributors",
                           url="https://www.openstreetmap.org/copyright")]
+        if self.s.geoapify_key:
+            sources.append(Source(label="Powered by Geoapify", url="https://www.geoapify.com"))
         if weather:
             sources.append(Source(label="Weather: Open-Meteo", url="https://open-meteo.com"))
         if guide:

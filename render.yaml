@@ -31,6 +31,8 @@ services:
       - key: LLM_FALLBACKS # optional free backups when the primary is out of quota, e.g.
         # [{"base_url":"https://api.groq.com/openai/v1","model":"openai/gpt-oss-120b","api_key":"gsk_..."}]
         sync: false
+      - key: GEOAPIFY_KEY # optional, free, no card (geoapify.com): pins restaurants and hotels on shared hosts
+        sync: false
       - key: HTTP_USER_AGENT # optional; must include a URL, e.g. Safarnama/1.0 (https://your-site.vercel.app)
         sync: false
       - key: PUBLIC_URL # the web app's address, e.g. https://safarnamaai.vercel.app (OAuth redirects)

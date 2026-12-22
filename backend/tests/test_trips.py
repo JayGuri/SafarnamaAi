@@ -149,7 +149,7 @@ def test_repeated_places_are_asked_again_then_dropped(client, fake_llm):
 
 
 def test_same_place_catches_spelling_and_area_variants():
-    from app.services.planner import same_place
+    from app.services.geo import same_place
 
     assert same_place("Café Chocolatti, Calangute", "Cafe Chocolatti, Anjuna")
     assert same_place("Club Cabana", "Club Cubana")
@@ -232,7 +232,7 @@ def test_map_outage_is_not_reported_as_a_typo(client, app):
     register(client)
     app.state.geo.city = down
     trip = wait_ready(client, client.post("/api/trips", json=trip_body()).json()["id"])
-    assert trip["status"] == "failed" and "map service" in trip["error"]
+    assert trip["status"] == "failed" and "look that place up" in trip["error"]
     # The journal still saves the note, just without a pin.
     e = client.post(f"/api/trips/{trip['id']}/journal", json={"place_name": "Somewhere"})
     assert e.status_code == 201 and e.json()["location"] is None

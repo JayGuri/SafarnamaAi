@@ -72,6 +72,8 @@ class FakeLLM:
 
 
 class FakeGeo:
+    status: dict = {}  # noqa: RUF012
+
     async def city(self, name):
         if "nowhere" in name.lower():
             return None

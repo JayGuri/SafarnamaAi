@@ -42,7 +42,7 @@ The language model writes the plan. It doesn't supply the facts, and it doesn't 
 
 | Step | What happens | Done by |
 |---|---|---|
-| Locate | Origin and destination are found on OpenStreetMap | Code |
+| Locate | Origin and destination are found in a place list shipped with the API, then OpenStreetMap | Code |
 | Research | Daily weather (the forecast, or the same dates last year) and the Wikivoyage guide are fetched | Code |
 | Outline | Title, a theme and area per day, stays, getting there, tips and packing | Model, fixed schema |
 | Days | One call per day, with that day's weather, your interests, pace and group, and the places already used | Model, fixed schema |
@@ -60,7 +60,7 @@ Costs are estimates for planning, not quotes.
 | Globe and maps | A small WebGL 2 Earth of our own on the home page; MapLibre GL with OpenFreeMap streets everywhere else |
 | API | FastAPI, SQLAlchemy 2, Alembic, Pydantic; SQLite for development, Postgres in production |
 | AI | Anthropic Claude, or any OpenAI-compatible API: Gemini, OpenAI, Groq, OpenRouter, a local Ollama model |
-| Open data | OpenStreetMap (Nominatim, Photon), OSRM, Open-Meteo, Wikivoyage, Wikipedia, NASA. No keys needed |
+| Open data | GeoNames, OpenStreetMap (Nominatim, Photon), OSRM, Open-Meteo, Wikivoyage, Wikipedia, NASA. No keys needed |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together and why each was chosen.
 
@@ -156,6 +156,9 @@ the database.
 
 - Run a single API process. Plans are made inside it; any interrupted by a restart are marked failed and can be retried.
 - `GET /api/health` shows the API is up. `GET /api/health/ready` also checks the database and the AI settings.
+- Cities, regions and countries never need the network. Public OpenStreetMap servers often refuse shared hosts such as
+  Render; sights are then found through Wikipedia. To pin restaurants and hotels too, set `GEOAPIFY_KEY` on Render to a free
+  key from [geoapify.com](https://www.geoapify.com) (3,000 lookups a day). `/api/health/ready` shows how each service last answered.
 - For heavy traffic, host Photon, Nominatim, OSRM and the map tiles yourself. The public ones are free, shared and come
   with no uptime promise.
 
@@ -178,6 +181,7 @@ and Udit Sevak. It was rebuilt in December 2026; [PROJECT_AUDIT.md](PROJECT_AUDI
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles by
   [OpenFreeMap](https://openfreemap.org), drawn with [MapLibre](https://maplibre.org), routes by [OSRM](https://project-osrm.org)
+- Cities, regions and countries from [GeoNames](https://www.geonames.org) (CC BY 4.0)
 - Globe imagery from [NASA Visible Earth](https://visibleearth.nasa.gov)
 - Weather by [Open-Meteo](https://open-meteo.com) (CC BY 4.0)
 - Guide text from [Wikivoyage](https://www.wikivoyage.org) (CC BY-SA 4.0); photos from

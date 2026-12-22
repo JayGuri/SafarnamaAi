@@ -32,7 +32,7 @@ export default function About() {
         <h2 className="text-3xl">How it works</h2>
         <ul className="flex flex-col gap-3 text-lg leading-relaxed">
           <li>
-            <strong>Facts come from data.</strong> Your destination is located with OpenStreetMap, the weather for your dates comes from
+            <strong>Facts come from data.</strong> Your destination is located with GeoNames and OpenStreetMap, the weather for your dates comes from
             Open-Meteo, and the destination&apos;s Wikivoyage guide is given to the model as background.
           </li>
           <li>
@@ -59,7 +59,17 @@ export default function About() {
             <a className="underline underline-offset-4" href="https://www.openstreetmap.org/copyright">
               OpenStreetMap
             </a>{" "}
-            contributors, via Nominatim and Photon, for locations.
+            contributors, via Nominatim, Photon and{" "}
+            <a className="underline underline-offset-4" href="https://www.geoapify.com">
+              Geoapify
+            </a>
+            , for places.
+          </li>
+          <li>
+            <a className="underline underline-offset-4" href="https://www.geonames.org">
+              GeoNames
+            </a>{" "}
+            (CC BY 4.0) for cities, regions and countries.
           </li>
           <li>
             <a className="underline underline-offset-4" href="https://open-meteo.com">
