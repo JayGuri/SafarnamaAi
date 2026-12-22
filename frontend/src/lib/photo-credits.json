@@ -1,0 +1,128 @@
+{
+  "bali": {
+    "artist": "CEphoto, Uwe Aranas",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Brantan_Bali_Pura-Ulun-Danu-Bratan-01.jpg",
+    "alt": "Ulun Danu temple on Lake Bratan, Bali",
+    "width": 1600,
+    "height": 1067
+  },
+  "cape-town": {
+    "artist": "Danie van der Merwe from Cape Town, South Africa",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Table_Mountain_DanieVDM.jpg",
+    "alt": "Table Mountain above Cape Town",
+    "width": 1600,
+    "height": 1047
+  },
+  "cusco": {
+    "artist": "Draceane",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Machu_Picchu,_2023_(012).jpg",
+    "alt": "Machu Picchu in the Andes near Cusco",
+    "width": 1600,
+    "height": 1067
+  },
+  "goa": {
+    "artist": "iMahesh",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Palolem_Beach,_South_Goa.jpg",
+    "alt": "People on the sand at Palolem Beach, Goa",
+    "width": 1600,
+    "height": 900
+  },
+  "istanbul": {
+    "artist": "Adli Wahid",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hagia_Sophia_(228968325).jpeg",
+    "alt": "Hagia Sophia in Istanbul",
+    "width": 1600,
+    "height": 968
+  },
+  "jaipur": {
+    "artist": "Chainwit.",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:East_facade_Hawa_Mahal_Jaipur_from_ground_level_(July_2022)_-_img_01.jpg",
+    "alt": "The honeycomb facade of Hawa Mahal in Jaipur",
+    "width": 1600,
+    "height": 1200
+  },
+  "kyoto": {
+    "artist": "Basile Morin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Torii_path_with_lantern_at_Fushimi_Inari_Taisha_Shrine,_Kyoto,_Japan.jpg",
+    "alt": "Fushimi Inari shrine in Kyoto",
+    "width": 1600,
+    "height": 1067
+  },
+  "leh": {
+    "artist": "Aksveer",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Thikse_Monastery_.jpg",
+    "alt": "Thiksey Monastery on its hillside near Leh",
+    "width": 1600,
+    "height": 1067
+  },
+  "lisbon": {
+    "artist": "Arne Müseler",
+    "license": "CC BY-SA 3.0 de",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Lisbon_alfalma.jpg",
+    "alt": "Lisbon and the Tagus waterfront from the air",
+    "width": 1600,
+    "height": 899
+  },
+  "munnar": {
+    "artist": "Jan J George",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:The_Beautiful_landscape_view_from_the_Kolukkumalai_Peak,_Munnar.jpg",
+    "alt": "Green ridges seen from Kolukkumalai, near Munnar",
+    "width": 1600,
+    "height": 1067
+  },
+  "queenstown": {
+    "artist": "Bernard Spragg. NZ from Christchurch, New Zealand",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "page": "https://commons.wikimedia.org/wiki/File:Queenstown_1_(8168013172).jpg",
+    "alt": "Queenstown on Lake Wakatipu",
+    "width": 1600,
+    "height": 1072
+  },
+  "reykjavik": {
+    "artist": "Steinninn",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Hallgrimskirkja_mai_2026.jpg",
+    "alt": "Hallgrímskirkja church in Reykjavík",
+    "width": 1318,
+    "height": 1157
+  },
+  "rishikesh": {
+    "artist": "Dan Searle",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Boat_on_the_Ganges_near_Lakshman_Jhula,_Rishikesh,_Uttarakhand,_India.jpg",
+    "alt": "A boat on the Ganges at Rishikesh",
+    "width": 1600,
+    "height": 1064
+  },
+  "varanasi": {
+    "artist": "Ken Wieland",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Ahilya_Ghat_by_the_Ganges,_Varanasi.jpg",
+    "alt": "The ghats of Varanasi from the Ganges",
+    "width": 1600,
+    "height": 1200
+  }
+}

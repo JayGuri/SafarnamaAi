@@ -34,6 +34,15 @@ def distance_km(a: LatLng, b: LatLng) -> float:
 PHOTON_BACKOFF_S = 300
 
 
+def _extent_km(box: list | None) -> float | None:
+    """Half the diagonal of Nominatim's [south, north, west, east] box: how far out a region reaches."""
+    try:
+        south, north, west, east = map(float, box)
+        return round(distance_km(LatLng(lat=south, lng=west), LatLng(lat=north, lng=east)) / 2, 1)
+    except (TypeError, ValueError):
+        return None
+
+
 class Geocoder:
     def __init__(self, http: httpx.AsyncClient, settings: Settings, sm: sessionmaker[Session]):
         self.http, self.s, self.sm = http, settings, sm
@@ -85,14 +94,12 @@ class Geocoder:
                 raise GeoUnavailable from exc
 
     async def city(self, name: str) -> Place | None:
-        key = f"city:{name.strip().lower()}"[:400]
-        hit, cached = self._cache_get(key)
+        """Locate a city or region; None means it doesn't exist. Raises GeoUnavailable on an outage."""
+        key = f"city2:{name.strip().lower()}"[:400]
+        hit, cached = await asyncio.to_thread(self._cache_get, key)
         if hit:
             return Place(**cached) if cached else None
-        try:
-            rows = await self._nominatim({"q": name, "limit": 1, "addressdetails": 1})
-        except GeoUnavailable:
-            return None  # transient: not cached
+        rows = await self._nominatim({"q": name, "limit": 1, "addressdetails": 1})
         place = None
         if rows:
             row = rows[0]
@@ -101,26 +108,32 @@ class Geocoder:
                 country=row.get("address", {}).get("country"),
                 lat=float(row["lat"]),
                 lng=float(row["lon"]),
+                radius_km=_extent_km(row.get("boundingbox")),
             )
-        self._cache_put(key, place.model_dump() if place else None)
+        await asyncio.to_thread(self._cache_put, key, place.model_dump() if place else None)
         return place
+
+    def _radius(self, center: LatLng) -> float:
+        # "Kerala" is 300 km from its middle to its ends; "Jaipur" keeps the ordinary city radius.
+        return max(self.s.verify_radius_km, min(getattr(center, "radius_km", None) or 0, self.s.max_region_km))
 
     async def near(self, name: str, center: LatLng) -> LatLng | None:
         """Find a named place within the verification radius of `center`.
 
         Raises GeoUnavailable when neither service answers (the place is unchecked, not missing)."""
-        key = f"poi:{center.lat:.2f},{center.lng:.2f}:{name.strip().lower()}"[:400]
-        hit, cached = self._cache_get(key)
+        radius = self._radius(center)
+        key = f"poi:{center.lat:.2f},{center.lng:.2f},{radius:.0f}:{name.strip().lower()}"[:400]
+        hit, cached = await asyncio.to_thread(self._cache_get, key)
         if hit:
             return LatLng(**cached) if cached else None
         try:
             points = await self._photon(name, center)
         except GeoUnavailable:
-            dlat = self.s.verify_radius_km / 111
+            dlat = radius / 111
             dlng = dlat / max(math.cos(math.radians(center.lat)), 0.2)
             box = f"{center.lng - dlng},{center.lat + dlat},{center.lng + dlng},{center.lat - dlat}"
             rows = await self._nominatim({"q": name, "limit": 5, "bounded": 1, "viewbox": box})
             points = [LatLng(lat=float(r["lat"]), lng=float(r["lon"])) for r in rows]
-        found = next((p for p in points if distance_km(p, center) <= self.s.verify_radius_km), None)
-        self._cache_put(key, found.model_dump() if found else None)
+        found = next((p for p in points if distance_km(p, center) <= radius), None)
+        await asyncio.to_thread(self._cache_put, key, found.model_dump() if found else None)
         return found

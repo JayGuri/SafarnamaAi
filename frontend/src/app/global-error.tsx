@@ -4,7 +4,7 @@
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
   return (
     <html lang="en-IN">
-      <body style={{ fontFamily: "system-ui, sans-serif", background: "#f6f1e9", color: "#1f2a2c", padding: "3rem 1rem" }}>
+      <body style={{ fontFamily: "system-ui, sans-serif", background: "#eef2fb", color: "#16204a", padding: "3rem 1rem" }}>
         <main style={{ maxWidth: 560, margin: "0 auto" }}>
           <h1>Safarnama couldn&apos;t load</h1>
           <p>Something went wrong while loading the app. Try again, or come back in a minute.</p>

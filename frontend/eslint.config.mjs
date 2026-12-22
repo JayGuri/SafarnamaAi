@@ -10,10 +10,7 @@ const config = [
       "node_modules/**",
       "next-env.d.ts",
       "src/lib/api/schema.d.ts",
-      "playwright-report/**",
-      "test-results/**",
-      "screenshots/**",
-      "public/cesium/**",
+      "public/maplibre/**",
     ],
   },
 ];

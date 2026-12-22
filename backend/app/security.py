@@ -5,8 +5,11 @@ import secrets
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Coroutine
 from datetime import timedelta
+from typing import Any
 
+import anyio.from_thread
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, Request, Response
@@ -89,17 +92,32 @@ def current_user(user: User | None = Depends(optional_user)) -> User:
     return user
 
 
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def run_async(coro: Coroutine[Any, Any, Any]) -> Any:
+    """Await a coroutine from a plain `def` endpoint. Those run in a worker thread, so their database
+    and image work never blocks the event loop that everyone else's requests share."""
+
+    async def go():
+        return await coro
+
+    return anyio.from_thread.run(go)
+
+
 # ── Login throttling ───────────────────────────────────────────────────────────
 
 
 class LoginThrottle:
-    """Sliding-window failure counter per key.
+    """Sliding-window counter per key: failed sign-ins, new accounts, anonymous lookups.
 
     ponytail: per-process memory; move to Redis if the API ever runs as several processes.
     """
 
-    def __init__(self, max_failures: int, window_s: float):
-        self.max_failures, self.window_s = max_failures, window_s
+    def __init__(self, max_failures: int, window_s: float,
+                 message: str = "Too many failed sign-in attempts. Try again in 15 minutes."):
+        self.max_failures, self.window_s, self.message = max_failures, window_s, message
         self._fails: dict[str, deque[float]] = defaultdict(deque)
 
     def _recent(self, key: str) -> deque[float]:
@@ -113,12 +131,13 @@ class LoginThrottle:
 
     def check(self, *keys: str) -> None:
         if any(len(self._recent(k)) >= self.max_failures for k in keys):
-            raise ApiError(
-                429, "rate_limited", "Too many failed sign-in attempts. Try again in 15 minutes."
-            )
+            raise ApiError(429, "rate_limited", self.message)
 
     def fail(self, *keys: str) -> None:
         now = time.monotonic()
+        if len(self._fails) > 10_000:  # forget keys whose window has passed
+            for k in [k for k, q in self._fails.items() if not q or q[-1] < now - self.window_s]:
+                del self._fails[k]
         for k in keys:
             self._fails[k].append(now)
 
@@ -133,15 +152,28 @@ class LoginThrottle:
 _quota_lock = threading.Lock()
 
 
-def reserve_quota(db: Session, user: User, kind: str, limit: int) -> None:
-    """Atomically check the daily quota and record one use (commits).
+def reserve_quota(db: Session, user: User, kind: str, limit: int, total: int | None = None) -> str:
+    """Atomically check the daily quota (and the whole site's, if `total`) and record one use (commits).
+    Returns the use's id, for `refund_quota` when the work fails through no fault of the user.
 
     ponytail: process-wide lock; with several API processes use a DB row lock instead.
     """
     with _quota_lock:
         check_quota(db, user, kind, limit)
-        db.add(UsageEvent(user_id=user.id, kind=kind))
+        since = utcnow() - timedelta(days=1)
+        if total is not None and (db.scalar(select(func.count()).select_from(UsageEvent).where(
+                UsageEvent.kind == kind, UsageEvent.created_at >= since)) or 0) >= total:
+            raise ApiError(429, "site_busy",
+                           "The free planner has reached today's limit for everyone. Try again tomorrow.")
+        event = UsageEvent(user_id=user.id, kind=kind)
+        db.add(event)
         db.commit()
+        return event.id
+
+
+def refund_quota(db: Session, event_id: str) -> None:
+    db.execute(delete(UsageEvent).where(UsageEvent.id == event_id))
+    db.commit()
 
 
 def check_quota(db: Session, user: User, kind: str, limit: int) -> None:

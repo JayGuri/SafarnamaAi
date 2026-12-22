@@ -13,9 +13,9 @@ ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_SIDE = 2400
 
 
-async def read_capped(upload: UploadFile, max_bytes: int) -> bytes:
+def read_capped(upload: UploadFile, max_bytes: int) -> bytes:
     buf = bytearray()
-    while chunk := await upload.read(64 * 1024):
+    while chunk := upload.file.read(64 * 1024):
         buf += chunk
         if len(buf) > max_bytes:
             raise ApiError(413, "payload_too_large", f"Photos must be under {max_bytes // 2**20} MB")

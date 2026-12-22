@@ -89,3 +89,24 @@ hosted AI providers (no keys here; only Ollama was used).
   removing that needs a CAPTCHA.
 - `docker compose up` itself (volumes, health-check ordering) has not been run; both images were built
   from clean and run on their own.
+
+## 2026-12-22 — Overhaul
+
+Run on Windows 11 against a production build of the web app and the API with a canned AI model (no paid API was called).
+
+| Check | Result |
+|---|---|
+| Backend tests, SQLite | 67 passed; ruff clean |
+| Backend tests, Postgres 17 (Docker) | 67 passed, including the new migration |
+| Frontend tests, types, lint, build | 21 passed; all clean |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| Lighthouse, phone: planner, Jaipur guide | 100 for accessibility, best practices and SEO |
+| Lighthouse, phone: home | 97 accessibility, 100 best practices, 100 SEO. The Indian markers sit close together on a small globe; the same places can be typed into the form |
+| Home page on slow 4G with a 4x slower processor | Main content in 1.9 s, layout shift 0.04 |
+| Sideways scrolling at 390 px | None on 11 pages |
+| Walked through in a browser | Plan while signed out, sign up, create, open the trip, share, open as a stranger, publish, join as a second person, copy, journal, versions, calendar file, asking for a change in the chat, changing the password |
+
+Firefox (Playwright build): the home globe and a guide's map both draw correctly. Playwright's WebKit build for Windows draws both
+too, but shows headings in a thin weight; whether real Safari does the same is unknown.
+
+Not tested: a plan from the live AI provider after this change, Safari on a Mac or iPhone, and real phones.

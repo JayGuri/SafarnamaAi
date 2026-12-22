@@ -26,6 +26,7 @@ from ..schemas import (
     ItemDraft,
     Itinerary,
     Lodging,
+    LodgingDraft,
     OutlineDraft,
     Place,
     Progress,
@@ -181,6 +182,7 @@ class Planner:
     def __init__(self, llm: LLM | None, geo: Geocoder, http: httpx.AsyncClient,
                  settings: Settings, sm: sessionmaker[Session]):
         self.llm, self.geo, self.http, self.s, self.sm = llm, geo, http, settings, sm
+        self._turn = asyncio.Semaphore(settings.concurrent_generations)
 
     def _update(self, trip_id: str, **fields) -> None:
         with self.sm() as db:
@@ -191,34 +193,47 @@ class Planner:
                 setattr(trip, k, v)
             db.commit()
 
-    def _progress(self, trip_id: str, stage: str, message: str, done: int = 0, total: int = 0):
-        self._update(trip_id, progress=Progress(stage=stage, message=message,
+    async def _progress(self, trip_id: str, stage: str, message: str, done: int = 0, total: int = 0):
+        await asyncio.to_thread(self._update, trip_id, progress=Progress(stage=stage, message=message,
                                                 completed_days=done, total_days=total).model_dump())
 
-    async def generate(self, trip_id: str) -> None:
+    def _load_request(self, trip_id: str) -> TripRequest:
         with self.sm() as db:
-            req = TripRequest.model_validate(db.get(Trip, trip_id).request)
+            return TripRequest.model_validate(db.get(Trip, trip_id).request)
+
+    def _save(self, trip_id: str, itinerary: Itinerary) -> None:
+        with self.sm() as db:
+            trip = db.get(Trip, trip_id)
+            if trip is None:
+                return
+            number = (db.scalar(select(TripVersion.number).where(TripVersion.trip_id == trip_id)
+                                .order_by(TripVersion.number.desc()).limit(1)) or 0) + 1
+            db.add(TripVersion(trip_id=trip_id, number=number, source="generated",
+                               itinerary=itinerary.model_dump(mode="json"), summary="Original plan"))
+            trip.title, trip.status, trip.current_version, trip.error = (
+                itinerary.title, "ready", number, None)
+            n = len(itinerary.days)
+            trip.progress = Progress(stage="done", message="Your plan is ready",
+                                     completed_days=n, total_days=n).model_dump()
+            db.commit()
+
+    async def generate(self, trip_id: str) -> None:
         try:
-            itinerary = await self._plan(trip_id, req)
-            with self.sm() as db:
-                trip = db.get(Trip, trip_id)
-                if trip is None:
-                    return
-                number = (db.scalar(select(TripVersion.number).where(TripVersion.trip_id == trip_id)
-                                    .order_by(TripVersion.number.desc()).limit(1)) or 0) + 1
-                db.add(TripVersion(trip_id=trip_id, number=number, source="generated",
-                                   itinerary=itinerary.model_dump(mode="json"),
-                                   summary="Original plan"))
-                trip.title, trip.status, trip.current_version, trip.error = (
-                    itinerary.title, "ready", number, None)
-                trip.progress = Progress(stage="done", message="Your plan is ready",
-                                         completed_days=req.days, total_days=req.days).model_dump()
-                db.commit()
+            async with self._turn:
+                req = await asyncio.to_thread(self._load_request, trip_id)
+                async with asyncio.timeout(self.s.generation_timeout_s):
+                    itinerary = await self._plan(trip_id, req)
+                await asyncio.to_thread(self._save, trip_id, itinerary)
         except asyncio.CancelledError:
             log.info("generation for %s cancelled", trip_id)
         except Exception as exc:
             if isinstance(exc, PlanningError):
                 message = str(exc)
+            elif isinstance(exc, TimeoutError):
+                log.warning("generation %s timed out", trip_id)
+                message = "Planning took too long and was stopped. Please try again."
+            elif isinstance(exc, GeoUnavailable):
+                message = "The map service isn't answering right now. Please try again in a few minutes."
             elif isinstance(exc, LLMQuotaError):
                 log.warning("generation %s: llm quota: %s", trip_id, exc)
                 message = ("The AI planner has reached its daily limit. Please try again tomorrow."
@@ -231,13 +246,13 @@ class Planner:
                 log.exception("generation %s failed", trip_id)
                 message = "Something went wrong while planning. Please try again."
             with contextlib.suppress(asyncio.CancelledError):
-                self._update(trip_id, status="failed", error=message,
-                             progress=Progress(stage="failed", message=message).model_dump())
+                await asyncio.to_thread(self._update, trip_id, status="failed", error=message,
+                                        progress=Progress(stage="failed", message=message).model_dump())
 
     async def _plan(self, trip_id: str, req: TripRequest) -> Itinerary:
         if self.llm is None:
             raise PlanningError("No AI provider is configured on this server.")
-        self._progress(trip_id, "locating", f"Finding {req.destination} on the map")
+        await self._progress(trip_id, "locating", f"Finding {req.destination} on the map")
         dest, origin = await self.geo.city(req.destination), await self.geo.city(req.origin)
         if dest is None:
             raise PlanningError(f"We couldn't find “{req.destination}” on the map. "
@@ -246,7 +261,7 @@ class Planner:
             raise PlanningError(f"We couldn't find “{req.origin}” on the map. "
                                 "Check the spelling or try a nearby city.")
 
-        self._progress(trip_id, "researching", "Checking the weather and reading the travel guide")
+        await self._progress(trip_id, "researching", "Checking the weather and reading the travel guide")
         weather, guide = await asyncio.gather(
             daily_weather(self.http, self.s, dest.lat, dest.lng, req.start_date, req.end_date),
             fetch_guide(self.http, self.s, dest.name),
@@ -259,7 +274,7 @@ class Planner:
             notes.append("No travel guide was found for this destination, so suggestions rely "
                          "on the AI's own knowledge — verify details.")
 
-        self._progress(trip_id, "outlining", "Sketching the shape of your trip")
+        await self._progress(trip_id, "outlining", "Sketching the shape of your trip")
         plan = normalise_outline(
             await self.llm.json(prompts.SYSTEM, prompts.outline(req, dest.country, guide_text,
                                                                  weather), OutlineDraft, "outline"),
@@ -272,7 +287,7 @@ class Planner:
             req.days * req.travelers)
 
         total, done = req.days, 0
-        self._progress(trip_id, "planning_days", f"Planning day 1 of {total}", 0, total)
+        await self._progress(trip_id, "planning_days", f"Planning day 1 of {total}", 0, total)
         slots = asyncio.Semaphore(self.s.llm_concurrency)
 
         used: list[str] = []  # with concurrency 1 each day sees every earlier day's places
@@ -297,7 +312,7 @@ class Planner:
                             and not any(same_place(i.place_name, s) for s in stays)):
                         used.append(i.place_name)
             done += 1
-            self._progress(trip_id, "planning_days", f"Planned {done} of {total} days", done, total)
+            await self._progress(trip_id, "planning_days", f"Planned {done} of {total} days", done, total)
             return draft
 
         day_drafts = await asyncio.gather(*(plan_day(n) for n in range(1, total + 1)))
@@ -309,12 +324,12 @@ class Planner:
                             area=o.area, weather=weather.get(req.start_date + timedelta(days=o.day - 1)),
                             items=items))
 
-        self._progress(trip_id, "verifying", "Checking every place on the map and finding photos", total, total)
+        await self._progress(trip_id, "verifying", "Checking every place on the map and finding photos", total, total)
         days, lodging, cover = await asyncio.gather(
-            self.verify_days(days, dest), self._verify_lodging(plan, dest),
+            self.verify_days(days, dest), self._verify_lodging(plan.lodging, dest),
             picture(self.http, self.s, dest.name, dest, radius_km=40))
 
-        self._progress(trip_id, "finalizing", "Adding up the budget", total, total)
+        await self._progress(trip_id, "finalizing", "Adding up the budget", total, total)
         getting_there = GettingThere(**plan.getting_there.model_dump()) if plan.getting_there else None
         budget = compute_budget(req, days, lodging, getting_there)
         sources = [Source(label="Map data © OpenStreetMap contributors",
@@ -349,7 +364,7 @@ class Planner:
             out.append(d.model_copy(update={"items": list(items)}))
         return out
 
-    async def _verify_lodging(self, plan: OutlineDraft, dest: Place) -> list[Lodging]:
+    async def _verify_lodging(self, stays: list[LodgingDraft], dest: Place) -> list[Lodging]:
         async def check(ld) -> Lodging:
             try:
                 loc = await self.geo.near(ld.name, dest)
@@ -357,7 +372,7 @@ class Planner:
                 loc = None
             return Lodging(**ld.model_dump(), location=loc, verified=loc is not None)
 
-        return list(await asyncio.gather(*(check(ld) for ld in plan.lodging)))
+        return list(await asyncio.gather(*(check(ld) for ld in stays)))
 
     # ── Refinement ────────────────────────────────────────────────────────────
 
@@ -369,25 +384,30 @@ class Planner:
                                     RefinementDraft, "refinement")
         changes: dict[int, ChangedDayDraft] = {
             c.day: c for c in draft.changed_days if 1 <= c.day <= len(itin.days)}
-        if not changes:
+        if not changes and not draft.lodging:
             return draft.reply, None
-        new_days = [
-            d.model_copy(update={"theme": changes[d.day].theme, "area": changes[d.day].area,
-                                 "items": build_items(d.day, changes[d.day].items)})
-            if d.day in changes else d
-            for d in itin.days
-        ]
+        lodging = await self._verify_lodging(draft.lodging, itin.destination) if draft.lodging else itin.lodging
+        # A changed day may not reuse a place from any other day, the same rule as the original plan.
+        stays = [x.name for x in lodging]
+        seen = [i.place_name for d in itin.days if d.day not in changes for i in d.items
+                if i.category not in ("transport", "rest")]
+        new_days = []
+        for d in itin.days:
+            if d.day in changes:
+                c = changes[d.day]
+                items = build_items(d.day, c.items, seen, stays)
+                if not items:  # nothing new was proposed: better the old day than an empty one
+                    new_days.append(d)
+                    continue
+                seen += [i.place_name for i in items if i.category not in ("transport", "rest")]
+                d = d.model_copy(update={"theme": c.theme, "area": c.area, "items": items})
+            new_days.append(d)
         new_days = await self.verify_days(new_days, itin.destination)
-        budget = compute_budget(req, new_days, itin.lodging, itin.getting_there)
+        budget = compute_budget(req, new_days, lodging, itin.getting_there)
         base_notes = [w for w in itin.warnings
                       if not (w.endswith("double-check before you go.") or "over your budget" in w
                               or w.startswith(("The map service", "Visited on more than one day")))]
         updated = itin.model_copy(update={
-            "days": new_days, "budget": budget,
-            "warnings": collect_warnings(new_days, itin.lodging, budget, base_notes)})
+            "days": new_days, "lodging": lodging, "budget": budget,
+            "warnings": collect_warnings(new_days, lodging, budget, base_notes)})
         return draft.reply, updated
-
-
-def changed_day_numbers(old: Itinerary, new: Itinerary) -> list[int]:
-    return [a.day for a, b in zip(old.days, new.days, strict=True) if a != b]
-

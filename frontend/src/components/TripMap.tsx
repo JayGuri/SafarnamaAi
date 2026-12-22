@@ -2,9 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { Itinerary } from "@/lib/api";
+import { plural } from "@/lib/format";
 import { dayColor } from "@/lib/geo";
 import { Globe, type GlobeRoute, type GlobeScene } from "./Globe";
-import { CATEGORY, stopNumbers } from "./ItineraryView";
+import { stopNumbers } from "./ItineraryView";
 import { cx } from "./ui";
 
 export type Pin = { id: string; name: string; lat: number; lng: number };
@@ -29,26 +30,31 @@ export function mapData(it: Itinerary | null, day: number | "all", pins: Pin[] =
         n: String(n),
         color,
         title: item.title,
-        detail: `Day ${d.day} · ${item.start_time}${item.category ? ` · ${CATEGORY[item.category] ?? item.category}` : ""}`,
+        detail: `Day ${d.day} at ${item.start_time}`,
         image: item.image?.url ?? null,
       });
     }
     if (line.length > 1) routes.push({ color, path: line });
   }
+  // Stays go on as unnumbered beds, but only for the whole trip: a day filter is about that day's walk.
+  const stays = day === "all" ? (it?.lodging ?? []).filter((l) => l.verified && l.location) : [];
   const end = (p: { lng: number; lat: number; name: string }) => ({ lng: p.lng, lat: p.lat, title: p.name });
   return {
     origin: it ? end(it.origin) : null,
     destination: it ? end(it.destination) : null,
     stops,
     routes,
-    pins: pins.map((p) => ({ lng: p.lng, lat: p.lat, title: p.name, detail: "Journal entry" })),
+    pins: [
+      ...pins.map((p) => ({ lng: p.lng, lat: p.lat, title: p.name, detail: "Journal entry" })),
+      ...stays.map((l) => ({ lng: l.location!.lng, lat: l.location!.lat, title: l.name, detail: `Stay, ${l.area}`, stay: true })),
+    ],
     count: stops.length,
   };
 }
 
 /**
  * Day routes along real streets from the public OSRM router (OpenStreetMap data). Any day it can't route keeps
- * its straight line between stops, so the globe never waits on it.
+ * its straight line between stops, so the map never waits on it.
  */
 function useRoads(routes: GlobeRoute[]): GlobeRoute[] {
   const q = useQuery({
@@ -74,7 +80,7 @@ function useRoads(routes: GlobeRoute[]): GlobeRoute[] {
   return q.data ?? routes;
 }
 
-/** The trip on a 3D globe: route arc, numbered stops for verified places and optional journal pins. Everything here is also in the plan list. */
+/** The trip on the map: the route there, numbered stops for verified places, stays and optional journal pins. Everything here is also in the plan list. */
 export function TripMap({
   itinerary,
   pins = [],
@@ -82,6 +88,7 @@ export function TripMap({
   onDayChange,
   focus,
   onSelect,
+  onOpen,
   className = "h-[420px]",
 }: {
   itinerary: Itinerary | null;
@@ -89,7 +96,9 @@ export function TripMap({
   day?: number | "all";
   onDayChange?: (d: number | "all") => void;
   focus?: string | null;
-  onSelect?: (id: string | null) => void;
+  onSelect?: (id: string) => void;
+  /** Adds "See in plan" to a stop's card. */
+  onOpen?: (id: string) => void;
   className?: string;
 }) {
   const { count, ...scene } = mapData(itinerary, day, pins);
@@ -98,10 +107,9 @@ export function TripMap({
   return (
     <div className="flex h-full flex-col gap-3">
       {onDayChange && days.length > 0 && (
-        <div role="radiogroup" aria-label="Show on globe" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <div role="radiogroup" aria-label="Days on the map" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
           {(["all", ...days.map((d) => d.day)] as const).map((v) => {
             const on = day === v;
-            const color = v === "all" ? "#1f2a2c" : dayColor(v);
             return (
               <button
                 key={v}
@@ -111,31 +119,24 @@ export function TripMap({
                 title={v === "all" ? "Whole trip" : days.find((d) => d.day === v)?.theme}
                 onClick={() => onDayChange(v)}
                 className={cx(
-                  "flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-all duration-200",
-                  on ? "border-ink bg-ink text-paper shadow-lift" : "border-rule bg-card text-ink-soft hover:border-ink/30 hover:text-ink",
+                  "flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors duration-150",
+                  on ? "border-ink bg-ink text-white" : "border-ink/20 bg-card text-ink hover:border-ink",
                 )}
               >
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-full"
-                  style={{
-                    background: v === "all" ? "conic-gradient(#c2532f, #1f6f6b, #b5761a, #6a4c93, #c2532f)" : color,
-                    boxShadow: on ? `0 0 10px ${color}` : undefined,
-                  }}
-                />
+                {v !== "all" && <span aria-hidden="true" className="size-3 rounded-full border border-white" style={{ background: dayColor(v) }} />}
                 {v === "all" ? "All days" : `Day ${v}`}
               </button>
             );
           })}
         </div>
       )}
-      <Globe scene={{ ...scene, routes }} label="Trip globe" className={className} focus={focus} onSelect={onSelect} />
-      <p className="text-sm text-ink-faint">
+      <Globe scene={{ ...scene, routes }} label="Trip map" className={className} focus={focus} onSelect={onSelect} onOpen={onOpen} />
+      <p className="text-sm text-ink-soft">
         {count > 0
-          ? `${count} verified ${count === 1 ? "place" : "places"}${pins.length ? ` and ${pins.length} journal ${pins.length === 1 ? "pin" : "pins"}` : ""} on the globe. Select a beacon to find it in the plan; places we couldn't verify are listed in the plan only.`
+          ? `${plural(count, "place")} on the map. Any we couldn't verify are only in the plan.`
           : pins.length
-            ? `${pins.length} journal ${pins.length === 1 ? "pin" : "pins"} shown.`
-            : "No verified places to show for this selection."}
+            ? `${plural(pins.length, "journal entry", "journal entries")} on the map.`
+            : "There are no verified places to show here."}
       </p>
     </div>
   );

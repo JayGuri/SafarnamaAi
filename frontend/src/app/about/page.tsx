@@ -74,10 +74,26 @@ export default function About() {
             for destination guides (CC BY-SA).
           </li>
           <li>
-            <a className="underline underline-offset-4" href="https://cesium.com/platform/cesiumjs/">
-              CesiumJS
+            <a className="underline underline-offset-4" href="https://openfreemap.org">
+              OpenFreeMap
             </a>{" "}
-            for the 3D globe, with Natural Earth II imagery and OpenStreetMap streets up close (or Cesium ion terrain and aerial imagery when a token is set).
+            for street maps, drawn with MapLibre, and{" "}
+            <a className="underline underline-offset-4" href="https://project-osrm.org">
+              OSRM
+            </a>{" "}
+            for driving routes.
+          </li>
+          <li>
+            <a className="underline underline-offset-4" href="https://visibleearth.nasa.gov">
+              NASA Visible Earth
+            </a>{" "}
+            for the day and night images on the globe.
+          </li>
+          <li>
+            <a className="underline underline-offset-4" href="https://commons.wikimedia.org">
+              Wikipedia and Wikimedia Commons
+            </a>{" "}
+            for photos, credited where they appear.
           </li>
         </ul>
       </section>
@@ -91,7 +107,7 @@ export default function About() {
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {TEAM.map((name) => (
             <li key={name} className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-rule bg-card p-5 text-center">
-              <span aria-hidden="true" className="grid size-16 place-items-center rounded-full border-2 border-dashed border-vermilion font-display text-2xl text-vermilion-deep">
+              <span aria-hidden="true" className="grid size-16 place-items-center rounded-full bg-night font-display text-xl text-marigold">
                 {name
                   .split(" ")
                   .map((p) => p[0])

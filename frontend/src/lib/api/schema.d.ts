@@ -61,9 +61,9 @@ export interface paths {
         };
         /**
          * Find Place
-         * @description Locate a city for the planner's globe preview. Cached and rate-limited like trip geocoding;
-         *     signed-in users only, with a daily quota, so it can't be used as an open Nominatim proxy or to
-         *     starve trip generation of the shared one-request-per-second Nominatim slot.
+         * @description Locate a city for the planner's globe preview. Cached and rate-limited like trip geocoding,
+         *     with a daily quota (hourly per address when signed out), so it can't be used as an open Nominatim
+         *     proxy or starve trip generation of the shared one-request-per-second Nominatim slot.
          */
         get: operations["find_place_api_places_get"];
         put?: never;
@@ -157,6 +157,23 @@ export interface paths {
         get: operations["session_api_auth_session_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password */
+        post: operations["change_password_api_auth_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -319,7 +336,11 @@ export interface paths {
         delete: operations["remove_api_community__listing_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit
+         * @description Change the contact details, or publish the trip's latest version (dates can't change in a version).
+         */
+        patch: operations["edit_api_community__listing_id__patch"];
         trace?: never;
     };
     "/api/community/{listing_id}/join": {
@@ -714,12 +735,18 @@ export interface components {
              */
             created_at: string;
             cover?: components["schemas"]["Picture"] | null;
+            location?: components["schemas"]["LatLng"] | null;
             itinerary: components["schemas"]["Itinerary"];
             /**
              * Members
              * @description Only visible to the organizer
              */
             members?: components["schemas"]["Organizer"][] | null;
+            /**
+             * Contact
+             * @description Only visible to the organizer and members
+             */
+            contact?: string | null;
         };
         /** ListingIn */
         ListingIn: {
@@ -736,6 +763,11 @@ export interface components {
             capacity: number;
             /** Price Per Person */
             price_per_person: number;
+            /**
+             * Contact
+             * @description How to reach the organiser; shown only to people who join
+             */
+            contact: string;
         };
         /** ListingOut */
         ListingOut: {
@@ -797,6 +829,7 @@ export interface components {
              */
             created_at: string;
             cover?: components["schemas"]["Picture"] | null;
+            location?: components["schemas"]["LatLng"] | null;
         };
         /** ListingPage */
         ListingPage: {
@@ -808,6 +841,17 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** ListingPatch */
+        ListingPatch: {
+            /** Contact */
+            contact?: string | null;
+            /**
+             * Refresh
+             * @description Replace the published plan with the trip's current version
+             * @default false
+             */
+            refresh: boolean;
         };
         /** Lodging */
         Lodging: {
@@ -886,6 +930,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PasswordIn */
+        PasswordIn: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** PhotoOut */
         PhotoOut: {
             /** Id */
@@ -919,6 +970,11 @@ export interface components {
             name: string;
             /** Country */
             country?: string | null;
+            /**
+             * Radius Km
+             * @description Rough size, for regions such as Kerala
+             */
+            radius_km?: number | null;
         };
         /** Progress */
         Progress: {
@@ -1022,6 +1078,8 @@ export interface components {
              */
             updated_at: string;
             cover?: components["schemas"]["Picture"] | null;
+            /** @description The destination, once located */
+            location?: components["schemas"]["LatLng"] | null;
             request: components["schemas"]["TripRequest"];
             progress: components["schemas"]["Progress"];
             /** Error */
@@ -1138,6 +1196,8 @@ export interface components {
              */
             updated_at: string;
             cover?: components["schemas"]["Picture"] | null;
+            /** @description The destination, once located */
+            location?: components["schemas"]["LatLng"] | null;
         };
         /** UserOut */
         UserOut: {
@@ -1152,6 +1212,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Has Password
+             * @default true
+             */
+            has_password: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -1439,6 +1504,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"] | null;
+                };
+            };
+        };
+    };
+    change_password_api_auth_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1901,6 +1997,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_api_community__listing_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

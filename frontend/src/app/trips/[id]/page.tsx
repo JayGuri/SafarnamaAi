@@ -29,13 +29,14 @@ import {
   LoadingBlock,
 } from "@/components/ui";
 import { api, ApiError, errorMessage, type TripOut } from "@/lib/api";
-import { dateRange, plural } from "@/lib/format";
+import { dateRange, money, plural } from "@/lib/format";
+import { toIcs } from "@/lib/ics";
 import { isResourceId } from "@/lib/resource-id";
 
 export default function TripPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       {isResourceId(id) ? (
         <RequireAuth>{() => <TripLoader id={id} />}</RequireAuth>
       ) : (
@@ -60,7 +61,8 @@ function TripLoader({ id }: { id: string }) {
   });
 
   if (trip.isPending) return <LoadingBlock label="Loading trip" />;
-  if (trip.isError) {
+  // A poll that fails while the plan is being made keeps the last known progress on screen.
+  if (trip.isError && !trip.data) {
     if (trip.error instanceof ApiError && trip.error.status === 404)
       return (
         <EmptyState
@@ -78,10 +80,10 @@ function TripLoader({ id }: { id: string }) {
       />
     );
   }
-  const t = trip.data;
+  const t = trip.data!;
   return (
     <>
-      <title>{`${t.title} · Safarnama`}</title>
+      <title>{`${t.title} | Safarnama`}</title>
       {t.status === "generating" && <Generating trip={t} />}
       {t.status === "failed" && <Failed trip={t} />}
       {t.status === "ready" && t.itinerary && <Workspace trip={t} />}
@@ -104,81 +106,36 @@ function TripHeading({
     it && plural(it.days.length, "day"),
     plural(trip.travelers, "traveller"),
     stops > 0 && plural(stops, "stop"),
+    it && `about ${money(it.budget.estimated_total, it.budget.currency)} in all`,
   ].filter(Boolean);
-  const title = (
-    <>
-      <h1
-        className={cx(
-          "text-4xl leading-tight sm:text-5xl",
-          cover && "text-white [text-shadow:0_2px_16px_rgb(0_0_0/0.35)]",
-        )}
-      >
-        {trip.title}
-      </h1>
-      <p className={cx("text-lg", cover ? "text-white/90" : "text-ink-soft")}>
-        {trip.origin} → {trip.destination}
-      </p>
-    </>
-  );
   return (
-    <header className="rounded-[var(--radius-card)] border border-rule bg-card shadow-lift">
-      {cover ? (
-        <div className="relative h-56 overflow-hidden rounded-t-[calc(var(--radius-card)-1px)] sm:h-72">
-          {/* eslint-disable-next-line @next/next/no-img-element -- remote Wikipedia photo of the destination */}
-          <img
-            src={cover.url}
-            alt={`${trip.destination}`}
-            className="absolute inset-0 size-full object-cover"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/10"
-          />
-          <Link
-            href="/trips"
-            className="no-print absolute top-3 left-3 rounded-full bg-black/40 px-3 py-1 text-sm font-semibold text-white backdrop-blur hover:bg-black/55"
-          >
-            ← My trips
+    <header className="overflow-hidden rounded-[var(--radius-card)] bg-card">
+      <div className={cx("on-night grid bg-night text-white", cover && "md:grid-cols-[1.15fr_1fr]")}>
+        <div className="flex flex-col justify-end gap-2 p-5 sm:p-8">
+          <Link href="/trips" className="no-print mb-auto w-fit pb-6 font-semibold text-white/85 underline-offset-4 hover:text-white hover:underline">
+            My trips
           </Link>
-          <a
-            href={cover.page_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="no-print absolute top-3 right-3 rounded-full bg-black/40 px-2.5 py-1 text-xs text-white/85 backdrop-blur hover:text-white"
-          >
-            Photo: Wikipedia
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-5 sm:p-7">
-            {title}
-          </div>
+          <h1 className="text-4xl sm:text-5xl">{trip.title}</h1>
+          <p className="text-lg text-white/90">
+            {trip.origin} to {trip.destination}
+          </p>
         </div>
-      ) : (
-        <div className="flex flex-col gap-1.5 p-5 pb-0 sm:p-7 sm:pb-0">
-          <Link
-            href="/trips"
-            className="no-print text-sm font-semibold text-ink-soft hover:text-ink"
-          >
-            ← My trips
-          </Link>
-          {title}
-        </div>
-      )}
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-        <ul
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft"
-          aria-label="Trip at a glance"
-        >
+        {cover && (
+          <figure className="relative h-52 md:h-72">
+            {/* eslint-disable-next-line @next/next/no-img-element -- remote Wikipedia photo of the destination */}
+            <img crossOrigin="anonymous" src={cover.url} alt={trip.destination} className="absolute inset-0 size-full object-cover" />
+            <figcaption className="no-print absolute right-2 bottom-2">
+              <a href={cover.page_url} target="_blank" rel="noopener noreferrer" className="rounded bg-night/80 px-2 py-0.5 text-xs text-white hover:underline">
+                Photo: Wikipedia<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </figcaption>
+          </figure>
+        )}
+      </div>
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <ul className="flex flex-wrap gap-x-6 gap-y-1 font-semibold" aria-label="Trip at a glance">
           {facts.map((f, i) => (
-            <li key={i} className="flex items-center gap-2">
-              {i > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="size-1 rounded-full bg-ink-faint/60"
-                />
-              )}
-              {f}
-            </li>
+            <li key={i}>{f}</li>
           ))}
         </ul>
         {children}
@@ -205,36 +162,37 @@ function MoreMenu({
       onBlur={(e) =>
         !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(false)
       }
-      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        setOpen(false);
+        e.currentTarget.querySelector("button")?.focus();
+      }}
     >
       <Button
         size="sm"
         variant="secondary"
         aria-expanded={open}
-        aria-haspopup="menu"
         onClick={() => setOpen((o) => !o)}
       >
-        More <span aria-hidden="true">▾</span>
+        More
       </Button>
       {open && (
         <div
-          role="menu"
-          className="absolute right-0 z-40 mt-2 flex w-48 flex-col rounded-xl border border-rule bg-card p-1.5 shadow-lift motion-safe:animate-fade-in"
+          className="absolute left-0 z-40 mt-2 flex w-56 sm:right-0 sm:left-auto flex-col rounded-xl border border-rule bg-card p-1.5 shadow-lift motion-safe:animate-fade-in"
         >
           {items.map((m) =>
             m.href ? (
               <Link
                 key={m.label}
-                role="menuitem"
                 href={m.href}
                 className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-paper"
+                onClick={() => setOpen(false)}
               >
                 {m.label}
               </Link>
             ) : (
               <button
                 key={m.label}
-                role="menuitem"
                 type="button"
                 onClick={() => {
                   setOpen(false);
@@ -259,7 +217,7 @@ function Generating({ trip }: { trip: TripOut }) {
   return (
     <div className="flex flex-col gap-8">
       <TripHeading trip={trip} />
-      <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+      <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <section
           aria-labelledby="progress-title"
           className="flex flex-col gap-4"
@@ -273,7 +231,6 @@ function Generating({ trip }: { trip: TripOut }) {
           <RoutePreview
             origin={trip.origin}
             destination={trip.destination}
-            className="h-[28rem]"
           />
           <p className="text-ink-soft">
             This usually takes a minute or two. You can leave this page: the
@@ -319,7 +276,17 @@ function Failed({ trip }: { trip: TripOut }) {
   );
 }
 
+function downloadIcs(trip: TripOut) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([toIcs(trip.itinerary!, trip.id)], { type: "text/calendar" }));
+  a.download = `${trip.title.replace(/[^\p{L}\p{N} -]/gu, "").trim() || "trip"}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 type Panel = "plan" | "map" | "chat";
+const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
+const scrollToStop = (id: string) => document.getElementById(`stop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 type DialogName = "" | "rename" | "share" | "versions" | "publish" | "delete";
 
 function Workspace({ trip }: { trip: TripOut }) {
@@ -329,6 +296,16 @@ function Workspace({ trip }: { trip: TripOut }) {
   const [dialog, setDialog] = useState<DialogName>("");
   const [focus, setFocus] = useState<string | null>(null);
   const close = () => setDialog("");
+  // Panels differ in height, so a phone would otherwise be left at the footer after switching from deep in the plan.
+  const show = (p: Panel) => {
+    setTab(p);
+    if (isWide()) return;
+    requestAnimationFrame(() =>
+      p === "plan" && focus
+        ? scrollToStop(focus)
+        : document.getElementById("trip-panels")?.scrollIntoView({ block: "start" }),
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -352,14 +329,15 @@ function Workspace({ trip }: { trip: TripOut }) {
               },
               trip.listing_id
                 ? {
-                    label: "View community listing",
+                    label: "View group trip",
                     href: `/community/${trip.listing_id}`,
                   }
                 : {
-                    label: "Publish to community",
+                    label: "Publish as a group trip",
                     onClick: () => setDialog("publish"),
                   },
               { label: "Rename", onClick: () => setDialog("rename") },
+              { label: "Add to calendar", onClick: () => downloadIcs(trip) },
               { label: "Print", onClick: () => window.print() },
               {
                 label: "Delete trip",
@@ -372,24 +350,24 @@ function Workspace({ trip }: { trip: TripOut }) {
       </TripHeading>
       {trip.listing_id && (
         <p className="no-print -mt-2">
-          <Badge tone="marigold">Published to the community</Badge>
+          <Badge tone="marigold">Published as a group trip</Badge>
         </p>
       )}
 
       <Tabs
-        className="no-print sticky top-[4.9rem] z-30 shadow-[0_10px_24px_-14px_rgb(31_42_44/0.35)] sm:top-[5.4rem] lg:hidden"
+        className="no-print sticky top-[4.6rem] z-30 shadow-lift lg:hidden"
         idPrefix="trip"
         label="Trip views"
         value={tab}
-        onChange={setTab}
+        onChange={show}
         tabs={[
           { id: "plan", label: "Plan" },
           { id: "map", label: "Map" },
-          { id: "chat", label: "Chat" },
+          { id: "chat", label: "Changes" },
         ]}
       />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_30rem]">
+      <div id="trip-panels" className="grid scroll-mt-36 gap-8 lg:scroll-mt-20 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <div
           {...panelProps("trip", "plan")}
           className={cx("print-show", tab !== "plan" && "hidden", "lg:block")}
@@ -398,21 +376,34 @@ function Workspace({ trip }: { trip: TripOut }) {
             it={it}
             onShowDay={(d) => {
               setDay(d);
-              setTab("map");
+              show("map");
             }}
             focus={focus}
             onFocus={(id) => {
               setFocus(id);
-              setTab("map");
+              if (tab !== "map") show("map");
             }}
           />
         </div>
-        <div className="no-print flex flex-col gap-6 lg:sticky lg:top-24 lg:h-[calc(100dvh-7rem)]">
+        <div className="no-print flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100dvh-6rem)]">
+          <Tabs
+            className="hidden lg:flex"
+            idPrefix="side"
+            panelPrefix="trip"
+            label="Beside the plan"
+            value={tab === "chat" ? "chat" : "map"}
+            onChange={setTab}
+            tabs={[
+              { id: "map", label: "Map" },
+              { id: "chat", label: "Ask for changes" },
+            ]}
+          />
           <div
             {...panelProps("trip", "map")}
             className={cx(
               tab !== "map" && "hidden",
-              "lg:block lg:h-[58%] lg:min-h-0",
+              tab !== "chat" && "lg:block",
+              "lg:min-h-0 lg:flex-1",
             )}
           >
             <TripMap
@@ -422,9 +413,12 @@ function Workspace({ trip }: { trip: TripOut }) {
               focus={focus}
               onSelect={(id) => {
                 setFocus(id);
-                document
-                  .getElementById(`stop-${id}`)
-                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                // On phones the plan is on another tab; the card's own button goes there.
+                scrollToStop(id);
+              }}
+              onOpen={(id) => {
+                if (!isWide()) setTab("plan");
+                requestAnimationFrame(() => scrollToStop(id));
               }}
               className="h-[60dvh] min-h-[320px] lg:h-auto lg:min-h-0 lg:flex-1"
             />
@@ -433,7 +427,7 @@ function Workspace({ trip }: { trip: TripOut }) {
             {...panelProps("trip", "chat")}
             className={cx(
               tab !== "chat" && "hidden",
-              "lg:block lg:min-h-0 lg:flex-1",
+              "lg:min-h-0 lg:flex-1",
             )}
           >
             <RefineChat trip={trip} />

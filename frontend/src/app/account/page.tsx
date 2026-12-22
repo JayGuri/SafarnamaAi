@@ -2,12 +2,12 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Dialog } from "@/components/Dialog";
 import { RequireAuth } from "@/components/RequireAuth";
 import { useToast } from "@/components/Toast";
-import { Alert, Button, Card, PageHeader } from "@/components/ui";
-import { api, errorMessage, type User } from "@/lib/api";
+import { Alert, Button, Card, Input, PageHeader } from "@/components/ui";
+import { api, ApiError, errorMessage, type User } from "@/lib/api";
 import { longDate } from "@/lib/format";
 
 export default function AccountPage() {
@@ -62,16 +62,18 @@ function Account({ user }: { user: User }) {
         </Button>
       </Card>
 
+      {user.has_password && <ChangePassword />}
+
       <section aria-labelledby="danger" className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-crimson/40 p-6">
         <h2 id="danger" className="text-2xl">
           Delete account
         </h2>
         <p className="text-ink-soft">
-          Deletes your account and everything in it: trips, versions, shared links, community listings you organise, seats you&apos;ve
+          Deletes your account and everything in it: trips, versions, shared links, group trips you organise, seats you&apos;ve
           joined, and journal photos. This can&apos;t be undone.
         </p>
         <Button variant="danger" className="self-start" onClick={() => setConfirm(true)}>
-          Delete account…
+          Delete account
         </Button>
       </section>
 
@@ -87,5 +89,46 @@ function Account({ user }: { user: User }) {
         </div>
       </Dialog>
     </div>
+  );
+}
+
+function ChangePassword() {
+  const toast = useToast();
+  const [error, setError] = useState<{ current?: string; next?: string; form?: string }>({});
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const current = String(data.get("current"));
+    const next = String(data.get("next"));
+    if (!current) return setError({ current: "Enter your current password." });
+    if (next.length < 8 || next.length > 128) return setError({ next: "Use 8 to 128 characters." });
+    setBusy(true);
+    setError({});
+    try {
+      await api("/auth/password", { method: "POST", body: { current_password: current, new_password: next } });
+      form.reset();
+      toast("Password changed. Other devices are signed out.");
+    } catch (err) {
+      const f = err instanceof ApiError ? err.fields : {};
+      setError(f.current_password || f.new_password ? { current: f.current_password, next: f.new_password } : { form: errorMessage(err) });
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Card className="p-6">
+      <form onSubmit={submit} noValidate className="flex max-w-md flex-col gap-4">
+        <h2 className="text-2xl">Change password</h2>
+        {error.form && <Alert title="Password not changed">{error.form}</Alert>}
+        <Input label="Current password" name="current" type="password" autoComplete="current-password" error={error.current} />
+        <Input label="New password" name="next" type="password" autoComplete="new-password" error={error.next} hint="At least 8 characters." />
+        <Button type="submit" variant="accent" loading={busy} className="self-start">
+          Change password
+        </Button>
+      </form>
+    </Card>
   );
 }

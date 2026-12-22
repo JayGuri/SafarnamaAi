@@ -14,13 +14,15 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..errors import ApiError
 from ..models import AuthSession, User
-from ..schemas import LoginIn, RegisterIn, UserOut
+from ..schemas import LoginIn, PasswordIn, RegisterIn, UserOut
 from ..security import (
     LoginThrottle,
+    client_ip,
     current_user,
     end_session,
     hash_password,
     optional_user,
+    run_async,
     start_session,
     verify_password,
 )
@@ -34,14 +36,20 @@ log = logging.getLogger("puja.auth")
 _per_account = LoginThrottle(max_failures=5, window_s=900)
 _per_ip = LoginThrottle(max_failures=30, window_s=900)
 _per_email = LoginThrottle(max_failures=20, window_s=900)
+# Every account comes with its own AI allowance, so accounts themselves are rationed.
+_signups = LoginThrottle(max_failures=10, window_s=3600,
+                         message="Too many new accounts from this network. Try again in an hour.")
 
 
 def to_user_out(user: User) -> UserOut:
-    return UserOut(id=user.id, email=user.email, name=user.name, created_at=user.created_at)
+    return UserOut(id=user.id, email=user.email, name=user.name, created_at=user.created_at,
+                   has_password=bool(user.password_hash))
 
 
 @router.post("/register", status_code=201, response_model=UserOut)
 def register(body: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    _signups.check(ip)
     email = body.email.lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise ApiError(409, "email_taken", "An account with this email already exists")
@@ -52,6 +60,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     except IntegrityError as exc:  # concurrent registration with the same email
         db.rollback()
         raise ApiError(409, "email_taken", "An account with this email already exists") from exc
+    _signups.fail(ip)
     start_session(db, user, response, request.app.state.settings)
     return to_user_out(user)
 
@@ -59,7 +68,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
 @router.post("/login", response_model=UserOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     account_key, email_key = f"{ip}|{email}", f"email:{email}"
     _per_account.check(account_key)
     _per_ip.check(ip)
@@ -94,6 +103,26 @@ def me(user: User = Depends(current_user)):
 def session(user: User | None = Depends(optional_user)):
     """The signed-in user, or null: unlike /me, signed-out visitors get 200, not a 401 console error."""
     return to_user_out(user) if user else None
+
+
+@router.post("/password", status_code=204)
+def change_password(body: PasswordIn, request: Request, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)) -> Response:
+    if not user.password_hash:
+        raise ApiError(409, "no_password", "This account signs in with Google, so it has no password to change")
+    key = f"password:{user.id}"
+    _per_account.check(key)
+    if not verify_password(user.password_hash, body.current_password):
+        _per_account.fail(key)
+        raise ApiError(422, "validation_error", "Your current password is incorrect",
+                       [{"field": "current_password", "message": "That isn't your current password."}])
+    _per_account.reset(key)
+    user.password_hash = hash_password(body.new_password)
+    # Anyone else signed in to this account is signed out; this browser gets a fresh session.
+    db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    response = Response(status_code=204)
+    start_session(db, user, response, request.app.state.settings)
+    return response
 
 
 @router.delete("/me", status_code=204)
@@ -145,8 +174,8 @@ def google_start(request: Request, next: str = "/"):
 
 
 @router.get("/google/callback", include_in_schema=False)
-async def google_callback(request: Request, code: str = "", state: str = "", error: str = "",
-                          db: Session = Depends(get_db)):
+def google_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                    db: Session = Depends(get_db)):
     s = request.app.state.settings
 
     def done(to: str) -> RedirectResponse:
@@ -160,12 +189,13 @@ async def google_callback(request: Request, code: str = "", state: str = "", err
     _, verifier, next_path = parts
     http: httpx.AsyncClient = request.app.state.http
     try:
-        token = await http.post(GOOGLE_TOKEN, data={
+        token = run_async(http.post(GOOGLE_TOKEN, data={
             "code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
             "redirect_uri": _redirect_uri(request), "grant_type": "authorization_code", "code_verifier": verifier,
-        })
+        }))
         token.raise_for_status()
-        info = await http.get(GOOGLE_USERINFO, headers={"Authorization": f"Bearer {token.json()['access_token']}"})
+        info = run_async(http.get(
+            GOOGLE_USERINFO, headers={"Authorization": f"Bearer {token.json()['access_token']}"}))
         info.raise_for_status()
         profile = info.json()
     except (httpx.HTTPError, KeyError, ValueError) as exc:

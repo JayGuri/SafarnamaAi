@@ -6,9 +6,12 @@ from ..db import get_db
 from ..errors import ApiError
 from ..models import User
 from ..schemas import Limits, MetaOut, Place
-from ..security import current_user, reserve_quota
+from ..security import LoginThrottle, client_ip, optional_user, reserve_quota, run_async
+from ..services.geo import GeoUnavailable
 
 router = APIRouter(prefix="/api", tags=["meta"])
+_anonymous = LoginThrottle(max_failures=30, window_s=3600,
+                           message="Too many place searches. Sign in, or try again in an hour.")
 
 INTERESTS = [
     "Culture & history", "Food & drink", "Nature & outdoors", "Adventure", "Beaches",
@@ -48,13 +51,21 @@ def meta(request: Request):
 
 
 @router.get("/places", response_model=Place)
-async def find_place(request: Request, q: str = Query(min_length=2, max_length=120),
-                     user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Locate a city for the planner's globe preview. Cached and rate-limited like trip geocoding;
-    signed-in users only, with a daily quota, so it can't be used as an open Nominatim proxy or to
-    starve trip generation of the shared one-request-per-second Nominatim slot."""
-    reserve_quota(db, user, "place_lookup", request.app.state.settings.place_lookups_per_day)
-    place = await request.app.state.geo.city(q)
+def find_place(request: Request, q: str = Query(min_length=2, max_length=120),
+               user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Locate a city for the planner's globe preview. Cached and rate-limited like trip geocoding,
+    with a daily quota (hourly per address when signed out), so it can't be used as an open Nominatim
+    proxy or starve trip generation of the shared one-request-per-second Nominatim slot."""
+    if user:
+        reserve_quota(db, user, "place_lookup", request.app.state.settings.place_lookups_per_day)
+    else:
+        ip = client_ip(request)
+        _anonymous.check(ip)
+        _anonymous.fail(ip)
+    try:
+        place = run_async(request.app.state.geo.city(q))
+    except GeoUnavailable as exc:
+        raise ApiError(503, "map_unavailable", "The map service isn't answering right now.") from exc
     if place is None:
         raise ApiError(404, "place_not_found", "We couldn't find that place on the map.")
     return place

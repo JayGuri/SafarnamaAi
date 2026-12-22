@@ -1,5 +1,3 @@
-"use client";
-
 // Design-system primitives. Every page builds from these so spacing, focus and states stay consistent.
 import Link from "next/link";
 import { useId, type ComponentProps, type ReactNode } from "react";
@@ -8,13 +6,10 @@ export const cx = (...c: (string | false | null | undefined)[]) =>
   c.filter(Boolean).join(" ");
 
 const variants = {
-  primary:
-    "border border-vermilion bg-vermilion text-white shadow-glow hover:bg-vermilion-deep hover:-translate-y-px active:translate-y-0",
-  accent:
-    "border border-sky bg-sky text-white hover:brightness-110 hover:-translate-y-px active:translate-y-0",
-  secondary: "border border-rule bg-card text-ink hover:border-ink/30",
-  ghost:
-    "border border-transparent bg-transparent text-ink hover:bg-ink/[0.06]",
+  primary: "border border-marigold bg-marigold text-ink hover:bg-marigold-deep hover:border-marigold-deep",
+  accent: "border border-ink bg-ink text-white hover:bg-night-soft",
+  secondary: "border border-rule bg-card text-ink hover:border-ink/40",
+  ghost: "border border-transparent bg-transparent text-ink hover:bg-ink/[0.06]",
   danger: "border border-crimson bg-crimson text-white hover:brightness-110",
 } as const;
 const sizes = {
@@ -32,9 +27,9 @@ const buttonClass = (
   extra?: string,
 ) =>
   cx(
-    "inline-flex items-center justify-center rounded-[var(--radius-control)] font-semibold whitespace-nowrap",
-    "cursor-pointer transition-[transform,filter,background-color,border-color] duration-200 ease-[var(--ease-out-expo)]",
-    "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 select-none",
+    "inline-flex items-center justify-center rounded-[var(--radius-control)] font-bold whitespace-nowrap",
+    "cursor-pointer transition-[transform,background-color,border-color] duration-150 active:scale-[0.98]",
+    "disabled:cursor-not-allowed disabled:opacity-55 select-none",
     variants[variant],
     sizes[size],
     extra,
@@ -171,9 +166,9 @@ export function FieldMessage({
 
 const control = (error?: string) =>
   cx(
-    "w-full rounded-[var(--radius-control)] border bg-card px-3.5 text-ink shadow-[0_1px_2px_rgb(60_45_25/0.05)] placeholder:text-ink-faint/70",
-    "transition-[border-color,box-shadow] duration-150 focus:border-vermilion focus:shadow-[0_0_0_3px_rgb(194_83_47/0.15)] focus-visible:outline-none",
-    error ? "border-crimson" : "border-rule hover:border-ink/30",
+    "w-full rounded-[var(--radius-control)] border bg-card px-3.5 text-ink placeholder:text-ink-faint",
+    "transition-[border-color,box-shadow] duration-150 focus:border-ink focus:shadow-[0_0_0_3px_rgb(255_184_28/0.55)] focus-visible:outline-none",
+    error ? "border-crimson" : "border-ink/50 hover:border-ink/80",
   );
 
 export function Input({
@@ -266,7 +261,7 @@ export function Select({
         )}
         style={{
           backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23b4bdd3' stroke-width='1.6'/%3E%3C/svg%3E\")",
+            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23465078' stroke-width='1.6'/%3E%3C/svg%3E\")",
         }}
         {...rest}
       >
@@ -281,8 +276,8 @@ export function Select({
 const tones = {
   neutral: "bg-ink/[0.06] text-ink-soft border-ink/10",
   ink: "bg-ink text-paper border-ink",
-  accent: "bg-vermilion/10 text-vermilion-deep border-vermilion/30",
-  marigold: "bg-marigold-soft text-marigold border-marigold/40",
+  accent: "bg-rani/10 text-rani-deep border-rani/30",
+  marigold: "bg-marigold-soft text-amber border-marigold/40",
   success: "bg-leaf-soft text-leaf border-leaf/30",
   danger: "bg-crimson-soft text-crimson border-crimson/30",
 } as const;
@@ -417,8 +412,8 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="graticule flex flex-col items-start gap-3 rounded-[var(--radius-card)] border border-dashed border-ink/15 p-8 sm:items-center sm:text-center">
-      <Postmark className="size-14 text-vermilion" />
+    <div className="flex flex-col items-start gap-3 rounded-[var(--radius-card)] bg-card p-8 sm:items-center sm:text-center">
+      <Mark className="size-14" />
       <h2 className="text-2xl">{title}</h2>
       {children && <div className="max-w-md text-ink-soft">{children}</div>}
       {action}
@@ -428,30 +423,14 @@ export function EmptyState({
 
 // ── Marks and icons (inline SVG, decorative unless labelled) ──────────────────────────────────
 
-/** Circular postmark with wavy cancellation lines: the brand's stamp motif. */
-export function Postmark({ className }: { className?: string }) {
+/** The brand mark: a globe with a route across it. The same drawing is in app/icon.svg. */
+export function Mark({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className={className}
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-    >
-      <circle cx="24" cy="32" r="18" strokeWidth="2.5" />
-      <circle
-        cx="24"
-        cy="32"
-        r="13"
-        strokeWidth="1.2"
-        strokeDasharray="2 2.5"
-      />
-      <path d="M8 32h32M24 16v32" strokeWidth="1" opacity=".5" />
-      <path
-        d="M40 22c4 -3 8 3 12 0s8 3 10 0M40 32c4 -3 8 3 12 0s8 3 10 0M40 42c4 -3 8 3 12 0s8 3 10 0"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
+    <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+      <circle cx="32" cy="32" r="31" fill="#ffb81c" />
+      <path d="M14 43C19 24 33 15 49 20" stroke="#16204a" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="14.5" cy="43" r="6.5" fill="#16204a" />
+      <circle cx="49" cy="20.5" r="8.500" fill="#c9175d" stroke="#ffb81c" strokeWidth="3" />
     </svg>
   );
 }
@@ -536,6 +515,7 @@ export function PhotoBand({
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- remote Wikipedia thumbnail, sized by the band
         <img
+          crossOrigin="anonymous"
           src={src}
           alt=""
           loading="lazy"
@@ -544,9 +524,9 @@ export function PhotoBand({
       ) : (
         <div
           aria-hidden="true"
-          className="graticule grid size-full place-items-center"
+          className="grid size-full place-items-center"
         >
-          <span className="font-display text-5xl text-ink-faint/50">
+          <span className="font-display text-5xl text-ink-faint">
             {place.trim().charAt(0).toUpperCase()}
           </span>
         </div>

@@ -11,6 +11,7 @@ export function Tabs<T extends string>({
   value,
   onChange,
   idPrefix,
+  panelPrefix = idPrefix,
   label,
   className,
 }: {
@@ -18,6 +19,8 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (id: T) => void;
   idPrefix: string;
+  /** When two tab lists (phone and desktop) control the same panels. */
+  panelPrefix?: string;
   label: string;
   className?: string;
 }) {
@@ -41,7 +44,7 @@ export function Tabs<T extends string>({
             role="tab"
             id={`${idPrefix}-tab-${t.id}`}
             aria-selected={selected}
-            aria-controls={`${idPrefix}-panel-${t.id}`}
+            aria-controls={`${panelPrefix}-panel-${t.id}`}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => {

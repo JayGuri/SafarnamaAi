@@ -149,6 +149,7 @@ class Listing(Base):
     end_date: Mapped[date] = mapped_column(Date)
     group_type: Mapped[str] = mapped_column(String(16))
     budget_tier: Mapped[str] = mapped_column(String(16))
+    contact: Mapped[str] = mapped_column(String(200), default="", server_default="")
     itinerary_snapshot: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(Timestamp, default=utcnow)
 

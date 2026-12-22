@@ -8,6 +8,7 @@ import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -15,12 +16,12 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import update
+from sqlalchemy import delete, update
 
 from . import errors
 from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker
-from .models import Trip
+from .models import AuthSession, GeocodeCache, Trip, UsageEvent, utcnow
 from .routers import auth, community, journal, meta, trips
 from .schemas import Progress
 from .services.geo import Geocoder
@@ -77,6 +78,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             msg = "The server restarted while planning. Please retry."
             db.execute(update(Trip).where(Trip.status == "generating").values(
                 status="failed", error=msg, progress=Progress(stage="failed", message=msg).model_dump()))
+            # Housekeeping: nothing below is read again once it is this old.
+            now = utcnow()
+            db.execute(delete(AuthSession).where(AuthSession.expires_at < now))
+            db.execute(delete(UsageEvent).where(UsageEvent.created_at < now - timedelta(days=7)))
+            db.execute(delete(GeocodeCache).where(GeocodeCache.created_at < now - timedelta(days=90)))
             db.commit()
         async with httpx.AsyncClient(headers={"User-Agent": s.http_user_agent},
                                      timeout=s.http_timeout_s, follow_redirects=True) as http:
@@ -92,9 +98,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Safarnama API", version="1.0.0", lifespan=lifespan,
-                  openapi_url="/api/openapi.json", docs_url="/api/docs", redoc_url=None)
+                  openapi_url=None if s.is_production else "/api/openapi.json",
+                  docs_url=None if s.is_production else "/api/docs", redoc_url=None)
     app.state.settings, app.state.engine, app.state.sessionmaker = s, engine, sm
     app.state.tasks = set()
+    app.state.refining = set()  # trips with a refinement in flight
     errors.install(app)
 
     @app.middleware("http")

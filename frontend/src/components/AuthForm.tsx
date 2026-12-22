@@ -93,7 +93,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           {/* A full page load, not fetch: Google's consent screen needs the browser. */}
           <a
             href={`/api/auth/google/start?next=${encodeURIComponent(next)}`}
-            className="flex h-12 items-center justify-center gap-3 rounded-full border border-ink/20 bg-card font-semibold text-ink transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-ink/50 active:translate-y-0"
+            className="flex h-12 items-center justify-center gap-3 rounded-[var(--radius-control)] border border-ink/25 bg-card font-bold text-ink transition-colors hover:border-ink"
           >
             <GoogleIcon className="size-5" />
             Continue with Google
@@ -147,8 +147,8 @@ function GoogleIcon({ className }: { className?: string }) {
 
 export function AuthPage({ mode }: { mode: Mode }) {
   return (
-    <div className="graticule min-h-[calc(100dvh-4rem)] px-4 py-12">
-      <div className="mx-auto flex max-w-md flex-col gap-6 rounded-[var(--radius-card)] border border-rule bg-card p-6 shadow-[var(--shadow-lift)] sm:p-8">
+    <div className="min-h-[calc(100dvh-4rem)] px-4 py-12">
+      <div className="mx-auto flex max-w-md flex-col gap-6 rounded-[var(--radius-card)] border border-rule bg-card p-6 sm:p-8">
         <div className="flex flex-col gap-2">
           <h1 className="text-4xl">{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
           <p className="text-ink-soft">

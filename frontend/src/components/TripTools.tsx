@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage, type ListingDetail, type Message, type RefineOut, type TripOut, type Version } from "@/lib/api";
@@ -49,9 +48,9 @@ export function RefineChat({ trip }: { trip: TripOut }) {
     <section aria-labelledby="chat-title" className="flex h-full min-h-0 flex-col gap-3">
       <div>
         <h2 id="chat-title" className="text-2xl">
-          Refine the plan
+          Ask for changes
         </h2>
-        <p className="text-sm text-ink-soft">Ask for changes to the days. Each change is saved as a new version you can restore.</p>
+        <p className="text-sm text-ink-soft">Say what you&apos;d like different. Each change is saved as a new version you can restore.</p>
       </div>
       <ol ref={listRef} aria-label="Conversation" className="flex min-h-32 flex-1 flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-rule bg-card p-3">
         {messages.isPending && (
@@ -81,7 +80,7 @@ export function RefineChat({ trip }: { trip: TripOut }) {
           <>
             <Bubble m={{ id: "pending", role: "user", content: send.variables, version: null, created_at: new Date().toISOString() }} />
             <li role="status" className="flex items-center gap-2 text-sm text-ink-soft">
-              <span className="size-2 animate-pulse rounded-full bg-vermilion" aria-hidden="true" />
+              <span className="size-2 animate-pulse rounded-full bg-rani" aria-hidden="true" />
               Revising the plan. This can take a minute or two.
             </li>
           </>
@@ -113,7 +112,7 @@ export function RefineChat({ trip }: { trip: TripOut }) {
 function Bubble({ m }: { m: Message }) {
   const mine = m.role === "user";
   return (
-    <li className={cx("flex max-w-[88%] flex-col gap-1", mine ? "self-end items-end" : "self-start")}>
+    <li className={cx("flex max-w-[88%] flex-col gap-1", mine ? "self-end items-end" : "self-start items-start")}>
       <p className={cx("rounded-2xl px-3.5 py-2 whitespace-pre-wrap", mine ? "rounded-br-sm bg-ink text-paper" : "rounded-bl-sm border border-rule bg-paper")}>
         <span className="sr-only">{mine ? "You: " : "Safarnama: "}</span>
         {m.content}
@@ -207,7 +206,7 @@ export function ShareDialog({ trip, open, onClose }: { trip: TripOut; open: bool
         />
         <span
           aria-hidden="true"
-          className="relative h-7 w-12 shrink-0 rounded-full bg-ink/25 transition-colors peer-checked:bg-leaf peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-vermilion after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
+          className="relative h-7 w-12 shrink-0 rounded-full bg-ink/25 transition-colors peer-checked:bg-leaf peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-rani after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
         />
       </label>
       {patch.isError && <Alert title="Sharing wasn't updated">{errorMessage(patch.error)}</Alert>}
@@ -282,7 +281,7 @@ export function DeleteTripDialog({ trip, open, onClose }: { trip: TripOut; open:
       open={open}
       onClose={onClose}
       title="Delete this trip?"
-      description="The plan, its versions, chat, share link, journal and photos are deleted. A community listing made from it is removed too. This can't be undone."
+      description="The plan, its versions, chat, share link, journal and photos are deleted. A group trip made from it is removed too. This can't be undone."
     >
       {del.isError && <Alert title="Trip not deleted">{errorMessage(del.error)}</Alert>}
       <div className="flex flex-wrap justify-end gap-2">
@@ -297,9 +296,9 @@ export function DeleteTripDialog({ trip, open, onClose }: { trip: TripOut; open:
   );
 }
 
-// ── Publish to community ──────────────────────────────────────────────────────────────────────
+// ── Publish as a group trip ──────────────────────────────────────────────────────────────────────
 
-type ListingForm = { title: string; description: string; capacity: string; price: string };
+type ListingForm = { title: string; description: string; contact: string; capacity: string; price: string };
 
 export function validateListing(f: ListingForm): Partial<ListingForm> {
   const e: Partial<ListingForm> = {};
@@ -309,6 +308,9 @@ export function validateListing(f: ListingForm): Partial<ListingForm> {
   const d = f.description.trim();
   if (d.length < 10) e.description = "Write at least 10 characters so people know what to expect.";
   else if (d.length > 1000) e.description = "Keep it under 1000 characters.";
+  const how = f.contact.trim();
+  if (how.length < 3) e.contact = "Say how members can reach you, such as a phone number or email.";
+  else if (how.length > 200) e.contact = "Keep it under 200 characters.";
   const c = Number(f.capacity);
   if (!/^\d+$/.test(f.capacity.trim()) || c < 2 || c > 50) e.capacity = "Enter a whole number from 2 to 50.";
   const p = Number(f.price);
@@ -322,22 +324,22 @@ export function PublishDialog({ trip, open, onClose }: { trip: TripOut; open: bo
   const router = useRouter();
   const toast = useToast();
   const cur = trip.itinerary?.currency ?? "INR";
-  const [f, setF] = useState<ListingForm>({ title: trip.title, description: "", capacity: String(Math.max(2, trip.travelers + 2)), price: "" });
+  const [f, setF] = useState<ListingForm>({ title: trip.title, description: "", contact: "", capacity: String(Math.max(2, trip.travelers + 2)), price: "" });
   const [errors, setErrors] = useState<Partial<ListingForm>>({});
   const publish = useMutation({
     mutationFn: () =>
       api<ListingDetail>("/community", {
         method: "POST",
-        body: { trip_id: trip.id, title: f.title.trim(), description: f.description.trim(), capacity: Number(f.capacity), price_per_person: Number(f.price) },
+        body: { trip_id: trip.id, title: f.title.trim(), description: f.description.trim(), contact: f.contact.trim(), capacity: Number(f.capacity), price_per_person: Number(f.price) },
       }),
     onSuccess: (l) => {
       qc.invalidateQueries({ queryKey: ["trip", trip.id] });
       qc.invalidateQueries({ queryKey: ["community"] });
-      toast("Published to the community");
+      toast("Published as a group trip");
       router.push(`/community/${l.id}`);
     },
     onError: (e) => {
-      if (e instanceof ApiError) setErrors({ title: e.fields.title, description: e.fields.description, capacity: e.fields.capacity, price: e.fields.price_per_person });
+      if (e instanceof ApiError) setErrors({ title: e.fields.title, description: e.fields.description, contact: e.fields.contact, capacity: e.fields.capacity, price: e.fields.price_per_person });
     },
   });
   const set = (k: keyof ListingForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -362,9 +364,17 @@ export function PublishDialog({ trip, open, onClose }: { trip: TripOut; open: bo
           value={f.description}
           onChange={set("description")}
           error={errors.description}
-          hint="Who it suits, how you'll split costs, how to reach you once someone joins."
+          hint="Who it suits and how you'll split costs. Everyone can read this."
           maxLength={1000}
           rows={4}
+        />
+        <Input
+          label="How members reach you"
+          value={f.contact}
+          onChange={set("contact")}
+          error={errors.contact}
+          hint="Phone, email or a group chat link. Only people who join can see it."
+          maxLength={200}
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Total seats" type="number" inputMode="numeric" min={2} max={50} value={f.capacity} onChange={set("capacity")} error={errors.capacity} hint="Including you." />
@@ -387,13 +397,5 @@ export function PublishDialog({ trip, open, onClose }: { trip: TripOut; open: bo
         </div>
       </form>
     </Dialog>
-  );
-}
-
-export function ListingLink({ id }: { id: string }) {
-  return (
-    <Link href={`/community/${id}`} className="font-semibold underline underline-offset-4">
-      View community listing
-    </Link>
   );
 }

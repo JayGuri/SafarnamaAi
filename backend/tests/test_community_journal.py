@@ -17,7 +17,8 @@ def _photo_count(app):
 def _publish(client, trip_id, capacity=2):
     r = client.post("/api/community", json={"trip_id": trip_id, "title": "Jaipur with friends",
                                             "description": "Forts, food and good company.",
-                                            "capacity": capacity, "price_per_person": 12000})
+                                            "capacity": capacity, "price_per_person": 12000,
+                                            "contact": "asha on Signal"})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -27,7 +28,7 @@ def test_publish_browse_join_full_leave_clone(app, client, ready_trip):
     assert listing["seats_taken"] == 1 and listing["is_organizer"] and listing["status"] == "open"
     assert client.post("/api/community", json={"trip_id": ready_trip["id"], "title": "again",
                                                "description": "duplicate listing", "capacity": 3,
-                                               "price_per_person": 1}).status_code == 409
+                                               "price_per_person": 1, "contact": "x@y.z"}).status_code == 409
     with other_client(app) as b, other_client(app) as c:
         register(b, email="b@example.com", name="Bina")
         register(c, email="c@example.com", name="Chetan")
@@ -36,6 +37,10 @@ def test_publish_browse_join_full_leave_clone(app, client, ready_trip):
         assert b.get("/api/community", params={"group_type": "family"}).json()["total"] == 0
         joined = b.post(f"/api/community/{listing['id']}/join").json()
         assert joined["joined"] and joined["status"] == "full" and joined["members"] is None
+        # Only the organiser and people who joined see how to get in touch.
+        assert joined["contact"] == "asha on Signal"
+        assert c.get(f"/api/community/{listing['id']}").json()["contact"] is None
+        assert c.patch(f"/api/community/{listing['id']}", json={"contact": "evil"}).status_code == 403
         assert c.post(f"/api/community/{listing['id']}/join").status_code == 409
         assert [m["name"] for m in client.get(f"/api/community/{listing['id']}").json()["members"]] == ["Bina"]
         assert b.delete(f"/api/community/{listing['id']}/join").json()["seats_taken"] == 1

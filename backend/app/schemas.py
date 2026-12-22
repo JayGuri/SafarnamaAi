@@ -60,11 +60,17 @@ class LoginIn(Strict):
     password: str = Field(min_length=1, max_length=128)
 
 
+class PasswordIn(Strict):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserOut(BaseModel):
     id: str
     email: str
     name: str
     created_at: datetime
+    has_password: bool = True
 
 
 # ── Meta ───────────────────────────────────────────────────────────────────────
@@ -134,6 +140,7 @@ class LatLng(BaseModel):
 class Place(LatLng):
     name: str
     country: str | None = None
+    radius_km: float | None = Field(default=None, description="Rough size, for regions such as Kerala")
 
 
 class Weather(BaseModel):
@@ -258,6 +265,7 @@ class TripSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     cover: Picture | None = None
+    location: LatLng | None = Field(default=None, description="The destination, once located")
 
 
 class TripOut(TripSummary):
@@ -318,6 +326,13 @@ class ListingIn(Strict):
     description: str = Field(min_length=10, max_length=1000)
     capacity: int = Field(ge=2, le=50, description="Total seats including the organizer")
     price_per_person: float = Field(ge=0, le=10_000_000)
+    contact: str = Field(min_length=3, max_length=200,
+                         description="How to reach the organiser; shown only to people who join")
+
+
+class ListingPatch(Strict):
+    contact: str | None = Field(default=None, min_length=3, max_length=200)
+    refresh: bool = Field(default=False, description="Replace the published plan with the trip's current version")
 
 
 class Organizer(BaseModel):
@@ -347,6 +362,7 @@ class ListingOut(BaseModel):
     is_organizer: bool
     created_at: datetime
     cover: Picture | None = None
+    location: LatLng | None = None
 
 
 class ListingDetail(ListingOut):
@@ -354,6 +370,7 @@ class ListingDetail(ListingOut):
     members: list[Organizer] | None = Field(
         default=None, description="Only visible to the organizer"
     )
+    contact: str | None = Field(default=None, description="Only visible to the organizer and members")
 
 
 class ListingPage(BaseModel):
@@ -510,4 +527,7 @@ class RefinementDraft(Draft):
     reply: Text(800) = Field(description="Short answer to the traveller")
     changed_days: list[ChangedDayDraft] = Field(
         default_factory=list, description="Only the days that change; empty if none"
+    )
+    lodging: Annotated[list[LodgingDraft], _clip(3)] | None = Field(
+        default=None, description="The complete new list of stays, first choice first; null if stays don't change"
     )

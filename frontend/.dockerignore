@@ -1,6 +1,6 @@
 node_modules
 .next
-public/cesium
+public/maplibre
 playwright-report
 test-results
 screenshots

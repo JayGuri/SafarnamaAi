@@ -58,6 +58,6 @@ export function bounds(points: LngLat[]): [LngLat, LngLat] | null {
   ];
 }
 
-/** One glowing colour per day, shared by the globe's routes and beacons and the itinerary's timeline. */
-export const DAY_COLORS = ["#c2532f", "#1f6f6b", "#b5761a", "#6a4c93", "#2f7a4f", "#a8436b", "#3d6aa3"];
+/** One colour per day, shared by the map and the itinerary. Each holds 4.5:1 against white. */
+export const DAY_COLORS = ["#c9175d", "#0b6e8f", "#9a5b00", "#6a3fb5", "#1c7349", "#b3402a", "#2f55c7"];
 export const dayColor = (day: number) => DAY_COLORS[(day - 1) % DAY_COLORS.length];

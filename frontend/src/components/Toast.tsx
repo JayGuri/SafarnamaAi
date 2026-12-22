@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, ErrorIcon } from "./ui";
 
 type Toast = { id: number; text: string; tone: "success" | "error" };
@@ -20,13 +20,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => dismiss(id), 5000);
   }, []);
 
+  // The top layer is a stack: showing the popover again lifts it above a dialog that opened in the meantime.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el?.showPopover) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    if (toasts.length) el.showPopover();
+  }, [toasts]);
+
   return (
     <ToastContext.Provider value={show}>
       {children}
       <div
+        ref={box}
+        popover="manual"
         role="status"
         aria-live="polite"
-        className="no-print pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4"
+        className="no-print pointer-events-none fixed inset-x-0 top-auto bottom-4 z-50 m-0 w-full flex-col items-center gap-2 border-0 bg-transparent px-4 py-0 open:flex"
       >
         {toasts.map((t) => (
           <div
@@ -38,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="grid size-7 place-items-center rounded-full hover:bg-ink/10"
+              className="grid size-7 place-items-center rounded-full hover:bg-white/20"
               aria-label="Dismiss"
             >
               <svg viewBox="0 0 20 20" className="size-3.5" aria-hidden="true" stroke="currentColor" strokeWidth="2.2">

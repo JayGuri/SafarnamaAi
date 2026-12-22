@@ -111,3 +111,21 @@ Newest entries at the bottom. Each entry: what changed, why, and how it was chec
   - Trip and community cards show the destination photo (the API returns `cover` on both).
   - Form fields are white with a terracotta focus ring.
   - Main actions use one terracotta style throughout.
+
+## 2026-12-22 — Overhaul: live Earth, new maps, new design, destination guides
+
+A full review listed 41 findings; the plan is in `docs/superpowers/plans/2026-12-22-safarnama-overhaul.md`.
+
+- **Design:** night blue, marigold for actions, magenta for routes, one typeface (Anek Latin). Replaces the cream and terracotta theme.
+- **Globe:** the home page has its own WebGL 2 Earth, lit by the sun's real position, with city lights at night. No 3D library.
+- **Maps:** MapLibre with OpenFreeMap streets replaces CesiumJS, which the owner had earlier asked to keep. The owner then asked for
+  better alternatives: this is about 270 KB of code instead of 1.8 MB (gzipped), and goes from orbit to street level in one map.
+  `NEXT_PUBLIC_CESIUM_ION_TOKEN` is no longer read.
+- **Planner:** choose a city from a built-in list without an account; answers and the current step survive a reload or sign-up.
+- **Trip page:** the map stays beside the plan, stays appear on it, and a day opens in Google Maps. Calendar export added.
+- **Group trips:** contact details that only the organiser and members can see (new `listings.contact` column).
+- **Account:** change password.
+- **SEO:** 14 destination guides, server-rendered titles and previews for shared plans and group trips, a full sitemap, icons and a social image.
+- **Safety:** sign-up throttle, a daily AI cap across all accounts, limits on trips, photos and concurrent plans, and a content security policy.
+- **AI:** `temperature` is no longer sent to Anthropic models, since newer ones may reject it. The journey there and back is no longer
+  listed as a day's item, so it can't be counted twice.

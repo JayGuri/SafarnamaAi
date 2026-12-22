@@ -42,9 +42,18 @@ export function stopNumbers(day: Day): Map<string, number> {
   return out;
 }
 
+/** The day's verified stops, in order, as a Google Maps route (it takes a start, an end and nine stops between). */
+export function directionsUrl(day: Day): string | null {
+  const at = day.items.filter((i) => i.verified && i.location).map((i) => `${i.location!.lat},${i.location!.lng}`).slice(0, 11);
+  if (at.length < 2) return null;
+  const q = new URLSearchParams({ api: "1", origin: at[0], destination: at[at.length - 1] });
+  if (at.length > 2) q.set("waypoints", at.slice(1, -1).join("|"));
+  return `https://www.google.com/maps/dir/?${q}`;
+}
+
 /**
- * The whole plan as a visual guide: each day a coloured timeline of photo cards, synced with the globe.
- * Everything the globe shows is also here. Model text is rendered as plain text only (never HTML).
+ * The whole plan as a visual guide: each day a coloured timeline of photo cards, synced with the map.
+ * Everything the map shows is also here. Model text is rendered as plain text only (never HTML).
  */
 export function ItineraryView({
   it,
@@ -72,20 +81,18 @@ export function ItineraryView({
         </Alert>
       )}
 
-      <BudgetPanel it={it} />
-
       {it.getting_there && (
-        <Section title="Getting there" kicker="The journey">
+        <Section title="Getting there">
           <Card className="relative flex flex-col gap-4 overflow-hidden p-6 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-4">
-              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky/15 text-sky">
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-lagoon/15 text-lagoon">
                 <Icon d={ICON.transport} className="size-6" />
               </span>
               <div className="flex flex-col gap-1">
                 <p className="font-semibold">
                   {MODE[it.getting_there.mode] ?? "Travel"} from {it.origin.name}
                   {it.getting_there.duration_hours != null && (
-                    <span className="font-normal text-ink-soft"> · about {duration(Math.round(it.getting_there.duration_hours * 60))} each way</span>
+                    <span className="font-normal text-ink-soft">, about {duration(Math.round(it.getting_there.duration_hours * 60))} each way</span>
                   )}
                 </p>
                 <p className="max-w-[60ch] text-ink-soft">{it.getting_there.summary}</p>
@@ -96,7 +103,7 @@ export function ItineraryView({
         </Section>
       )}
 
-      <Section title="Day by day" kicker="Your route">
+      <Section title="Day by day">
         <ol className="flex flex-col gap-14">
           {it.days.map((d) => (
             <DayBlock key={d.day} day={d} currency={cur} onShow={onShowDay} focus={focus} onFocus={onFocus} />
@@ -105,14 +112,14 @@ export function ItineraryView({
       </Section>
 
       {it.lodging.length > 0 && (
-        <Section title="Where to stay" kicker="Rest easy">
+        <Section title="Where to stay">
           <ul className="grid gap-4 md:grid-cols-2">
             {it.lodging.map((l) => (
-              <li key={l.name} className="break-avoid reveal">
+              <li key={l.name} className="break-avoid">
                 <Card className="flex h-full flex-col gap-3 p-5 transition-colors hover:border-ink/20">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marigold/15 text-marigold">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marigold/15 text-amber">
                         <Icon d={ICON.rest} className="size-5" />
                       </span>
                       <div>
@@ -131,22 +138,23 @@ export function ItineraryView({
         </Section>
       )}
 
+      <BudgetPanel it={it} />
+
       {(it.tips.length > 0 || it.packing.length > 0) && (
         <div className="grid gap-10 md:grid-cols-2">
           {it.tips.length > 0 && (
-            <Section title="Local wisdom" kicker="Tips">
+            <Section title="Tips">
               <ul className="flex flex-col gap-3">
                 {it.tips.map((t, i) => (
-                  <li key={i} className="reveal flex gap-3 rounded-2xl border border-rule bg-card p-3.5">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-marigold/15 text-sm font-semibold text-marigold">{i + 1}</span>
-                    <span>{t}</span>
+                  <li key={i} className="border-l-4 border-marigold pl-3">
+                    {t}
                   </li>
                 ))}
               </ul>
             </Section>
           )}
           {it.packing.length > 0 && (
-            <Section title="Packing list" kicker="Bring along">
+            <Section title="Packing list">
               <ul className="flex flex-wrap gap-2">
                 {it.packing.map((p, i) => (
                   <li key={i} className="rounded-full border border-rule bg-card px-3.5 py-1.5 text-sm">
@@ -160,7 +168,7 @@ export function ItineraryView({
       )}
 
       {it.sources.length > 0 && (
-        <Section title="Sources" kicker="Where this comes from">
+        <Section title="Sources">
           <ul className="flex flex-col gap-1.5 text-sm">
             {it.sources.map((s) => (
               <li key={s.url}>
@@ -181,13 +189,10 @@ export function ItineraryView({
   );
 }
 
-function Section({ title, kicker, children }: { title: string; kicker?: string; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
-      <div>
-        {kicker && <p className="text-xs font-semibold tracking-[0.2em] text-vermilion uppercase">{kicker}</p>}
-        <h2 className="text-3xl sm:text-4xl">{title}</h2>
-      </div>
+      <h2 className="text-3xl sm:text-4xl">{title}</h2>
       {children}
     </section>
   );
@@ -207,25 +212,22 @@ function DayBlock({
   onFocus?: (id: string) => void;
 }) {
   const stops = stopNumbers(day);
+  const directions = directionsUrl(day);
   const total = day.items.reduce((s, i) => s + i.est_cost_per_person, 0);
   const style = { "--day": dayColor(day.day) } as CSSProperties;
   return (
     <li id={`day-${day.day}`} className="scroll-mt-24" style={style}>
       <article aria-labelledby={`day-${day.day}-title`} className="flex flex-col gap-6">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex items-end gap-4">
-            <span aria-hidden="true" className="font-display text-7xl leading-[0.8] text-[var(--day)] ">
-              {String(day.day).padStart(2, "0")}
-            </span>
-            <div>
-              <h3 id={`day-${day.day}-title`} className="text-2xl leading-tight sm:text-3xl">
-                <span className="sr-only">Day {day.day}: </span>
-                {day.theme}
-              </h3>
-              <p className="mt-1 text-sm text-ink-soft">
-                {shortDate(day.date)} · {day.area}
-              </p>
-            </div>
+        <header className="flex flex-col gap-3">
+          <div>
+            <h3 id={`day-${day.day}-title`} className="text-2xl leading-tight sm:text-3xl">
+              <span className="text-[var(--day)]">Day {day.day}</span>
+              <span className="sr-only">: </span>
+              <span className="block">{day.theme}</span>
+            </h3>
+            <p className="mt-1 text-ink-soft">
+              {shortDate(day.date)}, {day.area}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {day.weather && <WeatherChip w={day.weather} />}
@@ -235,9 +237,18 @@ function DayBlock({
                 onClick={() => onShow(day.day)}
                 className="no-print flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--day)_45%,transparent)] bg-[color-mix(in_srgb,var(--day)_10%,transparent)] px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-[color-mix(in_srgb,var(--day)_20%,transparent)]"
               >
-                <span aria-hidden="true" className="size-2 rounded-full bg-[var(--day)] " />
-                Show on globe<span className="sr-only">: day {day.day}</span>
+                Show on map<span className="sr-only">: day {day.day}</span>
               </button>
+            )}
+            {directions && (
+              <a
+                href={directions}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="no-print flex h-9 items-center rounded-full border border-ink/25 bg-card px-3.5 text-sm font-semibold hover:border-ink"
+              >
+                Directions<span className="sr-only"> for day {day.day} in Google Maps (opens in a new tab)</span>
+              </a>
             )}
           </div>
         </header>
@@ -245,14 +256,14 @@ function DayBlock({
         <ol className="relative flex flex-col">
           <span
             aria-hidden="true"
-            className="absolute top-4 bottom-4 left-[1.1rem] w-0.5 rounded-full bg-gradient-to-b from-[var(--day)] via-[color-mix(in_srgb,var(--day)_40%,transparent)] to-transparent sm:left-[5.6rem]"
+            className="absolute top-4 bottom-4 left-[1.1rem] w-0.5 rounded-full bg-[color-mix(in_srgb,var(--day)_35%,transparent)] sm:left-[5.6rem]"
           />
           {day.items.map((item, i) => {
             const n = stops.get(item.id);
             const on = focus === item.id;
             const last = i === day.items.length - 1;
             return (
-              <li key={item.id} id={`stop-${item.id}`} className="break-avoid reveal relative scroll-mt-28">
+              <li key={item.id} id={`stop-${item.id}`} className="break-avoid relative scroll-mt-28">
                 {item.getting_here && i > 0 && !/^0\s*min/i.test(item.getting_here) && (
                   <p className="mb-2 ml-12 flex items-center gap-2 text-xs font-medium text-ink-faint sm:ml-[7.5rem]">
                     <Icon d="M5 12h14M13 6l6 6-6 6" className="size-3.5 text-[var(--day)]" />
@@ -269,7 +280,7 @@ function DayBlock({
                       className={cx(
                         "relative z-10 grid size-9 place-items-center rounded-full text-sm font-bold transition-transform duration-300",
                         n
-                          ? "border-2 border-[var(--day)] bg-paper text-ink "
+                          ? "bg-[var(--day)] text-white"
                           : "border-2 border-dashed border-ink/25 bg-paper text-ink-faint",
                         on && "scale-115",
                       )}
@@ -310,15 +321,16 @@ function StopCard({
   return (
     <div
       className={cx(
-        "group relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border bg-card shadow-lift transition-[border-color,box-shadow,transform] duration-300 sm:flex-row",
-        on ? "border-[var(--day)] shadow-[0_0_0_1px_var(--day),0_20px_50px_-20px_var(--day)]" : "border-ink/[0.08] hover:border-ink/20",
-        focusable && "hover:-translate-y-0.5 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-marigold",
+        "group relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border bg-card transition-[border-color,box-shadow] duration-200 sm:flex-row",
+        on ? "border-[var(--day)] shadow-[0_0_0_2px_var(--day)]" : "border-ink/[0.08] hover:border-ink/20",
+        focusable && "has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-rani",
       )}
     >
       {item.image && (
         <figure className="relative h-44 shrink-0 overflow-hidden sm:h-auto sm:w-52">
           {/* eslint-disable-next-line @next/next/no-img-element -- remote Wikipedia thumbnail; sized by its frame */}
           <img
+            crossOrigin="anonymous"
             src={item.image.url}
             alt={item.place_name}
             loading="lazy"
@@ -329,7 +341,7 @@ function StopCard({
               href={item.image.page_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="relative z-10 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white/85 backdrop-blur hover:text-white"
+              className="relative z-10 rounded-full bg-black/55 px-2 py-0.5 text-xs text-white backdrop-blur hover:text-white"
             >
               Wikipedia<span className="sr-only">: photo source for {item.place_name} (opens in a new tab)</span>
             </a>
@@ -337,17 +349,17 @@ function StopCard({
         </figure>
       )}
       <div className="flex flex-1 flex-col gap-2 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-          <div className="flex flex-col gap-1">
-            <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold tracking-wide text-[var(--day)] uppercase">
+        {/* The price always sits top right, whatever the length of the title. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
+            <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-[var(--day)]">
               <Icon d={ICON[item.category] ?? ICON.activity} className="size-3.5" />
               {CATEGORY[item.category] ?? item.category}
-              <span className="tabular font-medium text-ink-faint normal-case sm:hidden">
-                · {item.start_time}–{addMinutes(item.start_time, item.duration_minutes)}
+              <span className="tabular font-medium text-ink-faint sm:hidden">
+                {item.start_time}–{addMinutes(item.start_time, item.duration_minutes)}
               </span>
-              <span className="font-medium text-ink-faint normal-case">· {duration(item.duration_minutes)}</span>
+              <span className="font-medium text-ink-faint">{duration(item.duration_minutes)}</span>
             </p>
-            <h4 className="font-display text-xl leading-snug">
+            <h4 className="font-display order-1 col-span-2 text-xl leading-snug">
               {n && <span className="sr-only">Map stop {n}: </span>}
               {focusable ? (
                 <button
@@ -357,14 +369,13 @@ function StopCard({
                   className="cursor-pointer text-left transition-colors after:absolute after:inset-0 hover:text-[var(--day)] focus-visible:outline-none"
                 >
                   {item.title}
-                  <span className="sr-only"> (show on globe)</span>
+                  <span className="sr-only"> (show on map)</span>
                 </button>
               ) : (
                 item.title
               )}
             </h4>
-          </div>
-          <Cost amount={item.est_cost_per_person} currency={currency} unit="per person" compact />
+          <Cost amount={item.est_cost_per_person} currency={currency} unit="each" compact />
         </div>
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <span>{item.place_name}</span>
@@ -372,10 +383,10 @@ function StopCard({
         </p>
         <p className="max-w-[62ch] leading-relaxed">{item.description}</p>
         {item.tip && (
-          <p className="mt-1 flex gap-2.5 rounded-xl border border-marigold/25 bg-marigold-soft px-3 py-2 text-sm">
-            <Icon d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4.9 1.1.9 1.8V16h5.2v-.3c0-.7.3-1.4.9-1.8A6 6 0 0 0 12 3z" className="mt-0.5 size-4 text-marigold" />
+          <p className="mt-1 flex gap-2.5 rounded-lg bg-marigold-soft px-3 py-2 text-sm">
+            <Icon d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.4.9 1.1.9 1.8V16h5.2v-.3c0-.7.3-1.4.9-1.8A6 6 0 0 0 12 3z" className="mt-0.5 size-4 text-amber" />
             <span>
-              <span className="font-semibold text-marigold">Insider tip: </span>
+              <span className="font-semibold text-amber">Tip: </span>
               {item.tip}
             </span>
           </p>
@@ -396,7 +407,7 @@ function WeatherChip({ w }: { w: NonNullable<Day["weather"]> }) {
     <p className="flex flex-wrap items-center gap-x-2 rounded-full border border-rule bg-card px-3.5 py-1.5 text-sm">
       <span className="font-semibold">{w.summary}</span>
       {temp && <span className="tabular">{temp}</span>}
-      {w.precip_mm != null && w.precip_mm > 0 && <span className="tabular text-sky">{Math.round(w.precip_mm)} mm rain</span>}
+      {w.precip_mm != null && w.precip_mm > 0 && <span className="tabular text-lagoon">{Math.round(w.precip_mm)} mm rain</span>}
       <span className="text-ink-faint">{w.source === "forecast" ? "forecast" : "typical"}</span>
     </p>
   );
@@ -419,7 +430,7 @@ function Cost({ amount, currency, unit, compact }: { amount: number; currency: s
   if (amount <= 0)
     return <span className={cx("rounded-full bg-leaf/12 px-2.5 py-0.5 text-sm font-semibold text-leaf", !compact && "self-start")}>Free</span>;
   return (
-    <span className={cx("flex flex-col text-right", !compact && "self-start sm:items-end")}>
+    <span className={cx("flex text-right", compact ? "items-baseline gap-1" : "flex-col self-start sm:items-end")}>
       <span className="tabular font-semibold">≈ {money(amount, currency)}</span>
       <span className="text-xs text-ink-faint">{unit}</span>
     </span>
@@ -427,11 +438,11 @@ function Cost({ amount, currency, unit, compact }: { amount: number; currency: s
 }
 
 const PARTS = [
-  ["transport", "Getting there and around", "#1f6f6b"],
-  ["lodging", "Stays", "#6a4c93"],
-  ["food", "Food", "#b5761a"],
-  ["activities", "Activities", "#c2532f"],
-  ["other", "Other", "#9aa3a3"],
+  ["transport", "Getting there and around", "#0b6e8f"],
+  ["lodging", "Stays", "#6a3fb5"],
+  ["food", "Food", "#f5a800"],
+  ["activities", "Activities", "#c9175d"],
+  ["other", "Other", "#8b95b8"],
 ] as const;
 
 export function BudgetPanel({ it }: { it: Itinerary }) {
@@ -451,12 +462,9 @@ export function BudgetPanel({ it }: { it: Itinerary }) {
     <section aria-labelledby="budget-title" className="break-avoid">
       <Card className="relative flex flex-col gap-6 overflow-hidden p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.2em] text-vermilion uppercase">Money</p>
-            <h2 id="budget-title" className="text-3xl sm:text-4xl">
-              Budget
-            </h2>
-          </div>
+          <h2 id="budget-title" className="text-3xl sm:text-4xl">
+            Budget
+          </h2>
           <Badge tone={b.status === "under" ? "success" : "danger"} className="text-sm">
             {b.status === "under" ? `${money(diff, b.currency)} under budget` : `${money(diff, b.currency)} over budget`}
           </Badge>

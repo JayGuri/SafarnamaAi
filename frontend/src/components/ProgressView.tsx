@@ -36,7 +36,7 @@ export function ProgressView({ progress }: { progress: Progress }) {
                 className={cx(
                   "relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-2",
                   done && "border-ink bg-ink text-paper",
-                  active && "border-vermilion bg-card text-vermilion",
+                  active && "border-rani bg-card text-rani",
                   !done && !active && "border-dashed border-ink/30 bg-paper",
                 )}
               >
@@ -58,7 +58,7 @@ export function ProgressView({ progress }: { progress: Progress }) {
                       aria-valuetext={`${progress.completed_days} of ${progress.total_days} days`}
                       className="h-2 max-w-64 flex-1 rounded-full bg-paper-deep"
                     >
-                      <div className="h-2 rounded-full bg-vermilion transition-[width] duration-500" style={{ width: `${done ? 100 : pct}%` }} />
+                      <div className="h-2 rounded-full bg-rani transition-[width] duration-500" style={{ width: `${done ? 100 : pct}%` }} />
                     </div>
                     <span className="tabular text-sm text-ink-soft">
                       {done ? progress.total_days : progress.completed_days} of {progress.total_days} days

@@ -1,14 +1,15 @@
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import ApiError, not_found
 from ..models import JournalEntry, Photo, Trip, User
 from ..schemas import EntryIn, EntryOut, EntryPatch, LatLng, PhotoOut
-from ..security import current_user
+from ..security import current_user, reserve_quota, run_async
 from ..services import photos as photo_svc
-from .trips import owned_trip
+from ..services.geo import GeoUnavailable
+from .trips import current_itinerary, owned_trip
 
 router = APIRouter(prefix="/api", tags=["journal"])
 MAX_PHOTOS_PER_ENTRY = 12
@@ -38,14 +39,18 @@ def owned_photo(db: Session, photo_id: str, user: User) -> Photo:
     return photo
 
 
-async def _locate(request: Request, db: Session, trip: Trip, place: str) -> LatLng | None:
-    from .trips import current_itinerary
-
+def _locate(request: Request, db: Session, user: User, trip: Trip, place: str) -> LatLng | None:
+    """Where to pin an entry. The note matters more than the pin: when the map can't help, or the
+    day's lookups are used up, the entry is saved without one."""
     itin = current_itinerary(db, trip)
     geo = request.app.state.geo
-    if itin:
-        return await geo.near(place, itin.destination)
-    city = await geo.city(place)
+    try:
+        reserve_quota(db, user, "place_lookup", request.app.state.settings.place_lookups_per_day)
+        if itin:
+            return run_async(geo.near(place, itin.destination))
+        city = run_async(geo.city(place))
+    except (GeoUnavailable, ApiError):
+        return None
     return LatLng(lat=city.lat, lng=city.lng) if city else None
 
 
@@ -58,10 +63,13 @@ def list_entries(trip_id: str, user: User = Depends(current_user), db: Session =
 
 
 @router.post("/trips/{trip_id}/journal", status_code=201, response_model=EntryOut)
-async def add_entry(trip_id: str, body: EntryIn, request: Request, user: User = Depends(current_user),
-                    db: Session = Depends(get_db)):
+def add_entry(trip_id: str, body: EntryIn, request: Request, user: User = Depends(current_user),
+              db: Session = Depends(get_db)):
     trip = owned_trip(db, trip_id, user)
-    loc = await _locate(request, db, trip, body.place_name)
+    limit = request.app.state.settings.max_entries_per_trip
+    if db.scalar(select(func.count()).select_from(JournalEntry).where(JournalEntry.trip_id == trip.id)) >= limit:
+        raise ApiError(409, "too_many_entries", f"A journal can hold up to {limit} entries")
+    loc = _locate(request, db, user, trip, body.place_name)
     entry = JournalEntry(trip_id=trip.id, place_name=body.place_name, note=body.note, visited_on=body.visited_on,
                          lat=loc.lat if loc else None, lng=loc.lng if loc else None)
     db.add(entry)
@@ -70,12 +78,12 @@ async def add_entry(trip_id: str, body: EntryIn, request: Request, user: User = 
 
 
 @router.patch("/journal/{entry_id}", response_model=EntryOut)
-async def edit_entry(entry_id: str, body: EntryPatch, request: Request, user: User = Depends(current_user),
+def edit_entry(entry_id: str, body: EntryPatch, request: Request, user: User = Depends(current_user),
                      db: Session = Depends(get_db)):
     entry = owned_entry(db, entry_id, user)
     fields = body.model_dump(exclude_unset=True)
     if "place_name" in fields and fields["place_name"] != entry.place_name:
-        loc = await _locate(request, db, db.get(Trip, entry.trip_id), fields["place_name"])
+        loc = _locate(request, db, user, db.get(Trip, entry.trip_id), fields["place_name"])
         entry.lat, entry.lng = (loc.lat, loc.lng) if loc else (None, None)
     for k, v in fields.items():
         if v is not None or k == "visited_on":
@@ -92,13 +100,18 @@ def delete_entry(entry_id: str, user: User = Depends(current_user), db: Session 
 
 
 @router.post("/journal/{entry_id}/photos", status_code=201, response_model=PhotoOut)
-async def upload_photo(entry_id: str, request: Request, file: UploadFile = File(...),
+def upload_photo(entry_id: str, request: Request, file: UploadFile = File(...),
                        user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = request.app.state.settings
     entry = owned_entry(db, entry_id, user)
     if len(entry.photos) >= MAX_PHOTOS_PER_ENTRY:
         raise ApiError(409, "too_many_photos", f"An entry can hold up to {MAX_PHOTOS_PER_ENTRY} photos")
-    data = await photo_svc.read_capped(file, s.max_photo_bytes)
+    stored = db.scalar(select(func.count()).select_from(Photo).join(JournalEntry).join(Trip)
+                       .where(Trip.owner_id == user.id))
+    if stored >= s.max_photos:
+        raise ApiError(409, "storage_full", f"Your journals can hold up to {s.max_photos} photos. "
+                       "Delete some to add more")
+    data = photo_svc.read_capped(file, s.max_photo_bytes)
     webp, width, height = photo_svc.process(data)
     photo = Photo(entry_id=entry.id, data=webp, width=width, height=height, bytes=len(webp))
     db.add(photo)

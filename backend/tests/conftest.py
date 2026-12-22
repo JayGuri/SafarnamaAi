@@ -100,6 +100,15 @@ def settings(tmp_path):
                     llm_base_url="http://llm.test/v1", llm_concurrency=1, _env_file=None)
 
 
+@pytest.fixture(autouse=True)
+def fresh_throttles():
+    # Module-level counters: without this, one test's sign-ups count against the next.
+    from app.routers import auth, meta
+
+    for t in (auth._signups, auth._per_account, auth._per_ip, auth._per_email, meta._anonymous):
+        t._fails.clear()
+
+
 @pytest.fixture
 def app(settings):
     return create_app(settings)

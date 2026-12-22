@@ -31,9 +31,9 @@ export const DEFAULT_CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "TH
 export type Errors = Partial<Record<keyof PlanForm, string>>;
 
 export const STEPS = [
-  { title: "Where & when", fields: ["origin", "destination", "start_date", "end_date"] },
+  { title: "Where and when", fields: ["origin", "destination", "start_date", "end_date"] },
   { title: "Who's going", fields: ["group_type", "travelers"] },
-  { title: "Budget & style", fields: ["budget_tier", "budget", "currency", "pace"] },
+  { title: "Budget and style", fields: ["budget_tier", "budget", "currency", "pace"] },
   { title: "What you enjoy", fields: ["interests"] },
   { title: "Your requirements", fields: ["notes"] },
   { title: "Review", fields: [] },

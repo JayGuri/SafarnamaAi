@@ -66,8 +66,18 @@ class Settings(BaseSettings):
     generations_per_day: int = 10
     refinements_per_day: int = 60
     place_lookups_per_day: int = 100
+    # Across every account: throwaway sign-ups can't burn the whole free AI allowance.
+    generations_per_day_total: int = 150
+    refinements_per_day_total: int = 600
+    concurrent_generations: int = 2  # trips planned at once; the rest wait their turn
+    generation_timeout_s: float = 900
+    refinement_timeout_s: float = 105  # must stay under the web proxy's 120 s limit
+    max_trips: int = 100  # per account
+    max_entries_per_trip: int = 200
+    max_photos: int = 300  # per account; photos live in the database
     max_photo_bytes: int = 8 * 1024 * 1024
     verify_radius_km: float = 60
+    max_region_km: float = 500  # a state or small country searches its own extent, up to this
 
     @field_validator("llm_fallbacks")
     @classmethod

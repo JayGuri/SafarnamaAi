@@ -16,12 +16,13 @@ from ..schemas import (
     ListingIn,
     ListingOut,
     ListingPage,
+    ListingPatch,
     Organizer,
     Progress,
     TripOut,
 )
 from ..security import current_user, optional_user
-from .trips import current_itinerary, save_version, trip_out
+from .trips import current_itinerary, require_room, save_version, trip_out
 
 router = APIRouter(prefix="/api/community", tags=["community"])
 PAGE_SIZE = 12
@@ -46,6 +47,7 @@ def listing_out(listing: Listing, user: User | None) -> ListingOut:
         joined=bool(user and user.id in member_ids),
         is_organizer=bool(user and user.id == listing.organizer_id), created_at=listing.created_at,
         cover=(listing.itinerary_snapshot or {}).get("cover"),
+        location={k: listing.itinerary_snapshot["destination"][k] for k in ("lat", "lng")},
     )
 
 
@@ -109,6 +111,7 @@ def publish(body: ListingIn, user: User = Depends(current_user), db: Session = D
     listing = Listing(
         trip_id=trip.id, organizer_id=user.id, title=body.title, description=body.description,
         capacity=body.capacity, price_per_person=body.price_per_person, currency=itin.currency,
+        contact=body.contact,
         destination=itin.destination.name[:120], country=(itin.destination.country or "")[:80] or None,
         start_date=itin.start_date, end_date=itin.end_date, group_type=req["group_type"],
         budget_tier=req["budget_tier"], itinerary_snapshot=itin.model_dump(mode="json"),
@@ -126,7 +129,22 @@ def detail(listing_id: str, user: User | None = Depends(optional_user), db: Sess
     members = ([Organizer(id=m.user.id, name=m.user.name) for m in listing.members]
                if base.is_organizer else None)
     return ListingDetail(**base.model_dump(), itinerary=Itinerary.model_validate(listing.itinerary_snapshot),
-                         members=members)
+                         members=members,
+                         contact=(listing.contact or None) if base.is_organizer or base.joined else None)
+
+
+@router.patch("/{listing_id}", response_model=ListingDetail)
+def edit(listing_id: str, body: ListingPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Change the contact details, or publish the trip's latest version (dates can't change in a version)."""
+    listing = _get(db, listing_id)
+    if listing.organizer_id != user.id:
+        raise ApiError(403, "forbidden", "Only the organizer can edit this group trip")
+    if body.contact is not None:
+        listing.contact = body.contact
+    if body.refresh and (itin := current_itinerary(db, listing.trip)):
+        listing.itinerary_snapshot = itin.model_dump(mode="json")
+    db.commit()
+    return detail(listing.id, user, db)
 
 
 @router.delete("/{listing_id}", status_code=204)
@@ -184,6 +202,7 @@ def leave(listing_id: str, user: User = Depends(current_user), db: Session = Dep
 @router.post("/{listing_id}/clone", status_code=201, response_model=TripOut)
 def clone(listing_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     listing = _get(db, listing_id)
+    require_room(db, user, request)
     itin = Itinerary.model_validate(listing.itinerary_snapshot)
     # The organizer's private notes are not part of what they published.
     source = {**listing.trip.request, "notes": ""}

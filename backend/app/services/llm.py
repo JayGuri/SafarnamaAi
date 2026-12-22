@@ -185,8 +185,7 @@ class LLM:
             headers={"x-api-key": p["api_key"], "anthropic-version": "2023-06-01"},
             json={
                 "model": p["model"],
-                "max_tokens": self.s.llm_max_tokens,
-                "temperature": self.s.llm_temperature,
+                "max_tokens": self.s.llm_max_tokens,  # no temperature: some newer Claude models reject it
                 "system": system,
                 "messages": [{"role": "user", "content": user}],
                 "tools": [{"name": name, "description": "Submit the answer.",

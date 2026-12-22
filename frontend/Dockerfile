@@ -4,7 +4,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-ARG NEXT_PUBLIC_CESIUM_ION_TOKEN=""
 ARG NEXT_PUBLIC_FEATURED_SHARE_ID=""
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build

@@ -50,15 +50,15 @@ function Journal({ tripId }: { tripId: string }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <title>{`Journal: ${trip.data.title} · Safarnama`}</title>
+      <title>{`Journal: ${trip.data.title} | Safarnama`}</title>
       <div className="flex flex-col gap-1.5 border-b border-rule pb-5">
         <Link href={`/trips/${encodedTripId}`} className="text-sm font-semibold text-ink-soft hover:text-ink">
-          ← {trip.data.title}
+          {trip.data.title}
         </Link>
         <h1 className="text-4xl sm:text-5xl">Journal</h1>
-        <p className="text-ink-soft">Places you&apos;ve been, with notes and photos. Places we can find on the map are pinned on the globe.</p>
+        <p className="text-ink-soft">Places you&apos;ve been, with notes and photos. Places we can find on the map are pinned on it too.</p>
       </div>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-8">
           <NewEntry tripId={tripId} />
           <section aria-labelledby="entries-title" className="flex flex-col gap-4">
@@ -79,7 +79,7 @@ function Journal({ tripId }: { tripId: string }) {
         </div>
         <aside>
           <div className="lg:sticky lg:top-24">
-            <TripMap itinerary={trip.data.itinerary} pins={pins} className="h-[360px] lg:h-[60dvh]" />
+            <TripMap itinerary={trip.data.itinerary} pins={pins} className="h-[360px] lg:h-[calc(100dvh-9rem)]" />
           </div>
         </aside>
       </div>
@@ -200,7 +200,7 @@ function EntryCard({ entry, tripId }: { entry: Entry; tripId: string }) {
                 type="button"
                 onClick={() => delPhoto.mutate(p.id)}
                 disabled={delPhoto.isPending}
-                className="absolute top-1.5 right-1.5 rounded-full bg-ink/85 px-2.5 py-1 text-xs font-semibold text-paper hover:bg-crimson focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                className="absolute top-1.5 right-1.5 rounded-full bg-ink/85 px-2.5 py-1 text-xs font-semibold text-paper hover:bg-crimson focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100"
               >
                 Delete photo
               </button>

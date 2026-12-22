@@ -1,8 +1,9 @@
 import asyncio
 import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -21,7 +22,7 @@ from ..schemas import (
     TripSummary,
     VersionOut,
 )
-from ..security import current_user, reserve_quota
+from ..security import current_user, refund_quota, reserve_quota, run_async
 from ..services.llm import LLMError
 from ..services.planner import PlanningError
 
@@ -46,18 +47,19 @@ def current_itinerary(db: Session, trip: Trip) -> Itinerary | None:
     return Itinerary.model_validate(v.itinerary) if v else None
 
 
-def summary(trip: Trip, cover: dict | None = None) -> TripSummary:
+def summary(trip: Trip, cover: dict | None = None, location: dict | None = None) -> TripSummary:
     r = trip.request
     return TripSummary(id=trip.id, title=trip.title, status=trip.status, origin=r["origin"],
                        destination=r["destination"], start_date=r["start_date"], end_date=r["end_date"],
                        travelers=r["travelers"], created_at=trip.created_at, updated_at=trip.updated_at,
-                       cover=cover)
+                       cover=cover, location=location)
 
 
 def trip_out(db: Session, trip: Trip) -> TripOut:
     it = current_itinerary(db, trip)
     cover = it.cover.model_dump() if it and it.cover else None
-    return TripOut(**summary(trip, cover).model_dump(), request=TripRequest.model_validate(trip.request),
+    where = it.destination.model_dump(include={"lat", "lng"}) if it else None
+    return TripOut(**summary(trip, cover, where).model_dump(), request=TripRequest.model_validate(trip.request),
                    progress=Progress.model_validate(trip.progress or {}), error=trip.error,
                    itinerary=it, version=trip.current_version,
                    share_id=trip.share_id, listing_id=trip.listing.id if trip.listing else None)
@@ -89,7 +91,7 @@ def validate_request(req: TripRequest, request: Request) -> None:
     s = request.app.state.settings
     today = utcnow().date()
     problems = []
-    if req.start_date < today:
+    if req.start_date < today - timedelta(days=1):  # it can still be yesterday west of UTC
         problems.append({"field": "start_date", "message": "Start date can't be in the past"})
     if (req.start_date - today).days > s.max_days_ahead:
         problems.append({"field": "start_date", "message": f"Plan at most {s.max_days_ahead} days ahead"})
@@ -99,6 +101,19 @@ def validate_request(req: TripRequest, request: Request) -> None:
         problems.append({"field": "travelers", "message": f"At most {s.max_travelers} travellers"})
     if problems:
         raise ApiError(422, "validation_error", "Some fields need attention", problems)
+
+
+def require_room(db: Session, user: User, request: Request) -> None:
+    limit = request.app.state.settings.max_trips
+    if db.scalar(select(func.count()).select_from(Trip).where(Trip.owner_id == user.id)) >= limit:
+        raise ApiError(409, "too_many_trips", f"You can keep up to {limit} trips. Delete one to add another")
+
+
+def reserve(db: Session, user: User, request: Request, kind: str) -> str:
+    s = request.app.state.settings
+    if kind == "generation":
+        return reserve_quota(db, user, kind, s.generations_per_day, s.generations_per_day_total)
+    return reserve_quota(db, user, kind, s.refinements_per_day, s.refinements_per_day_total)
 
 
 def require_llm(request: Request) -> None:
@@ -115,7 +130,8 @@ def create_trip(body: TripRequest, request: Request, user: User = Depends(curren
                 db: Session = Depends(get_db)):
     require_llm(request)
     validate_request(body, request)
-    reserve_quota(db, user, "generation", request.app.state.settings.generations_per_day)
+    require_room(db, user, request)
+    reserve(db, user, request, "generation")
     trip = Trip(owner_id=user.id, title=f"{body.destination} trip"[:120], status="generating",
                 request=body.model_dump(mode="json"), progress=Progress().model_dump())
     db.add(trip)
@@ -126,15 +142,15 @@ def create_trip(body: TripRequest, request: Request, user: User = Depends(curren
 
 @router.get("/trips", response_model=list[TripSummary])
 def list_trips(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    trips = db.scalars(select(Trip).where(Trip.owner_id == user.id).order_by(Trip.created_at.desc())).all()
-    # Cover photos for the cards. ponytail: one query per trip; batch it if a user ever has hundreds.
-    covers = {}
-    for t in trips:
-        if t.current_version:
-            it = db.scalar(select(TripVersion.itinerary).where(
-                TripVersion.trip_id == t.id, TripVersion.number == t.current_version))
-            covers[t.id] = (it or {}).get("cover")
-    return [summary(t, covers.get(t.id)) for t in trips]
+    rows = db.execute(
+        select(Trip, TripVersion.itinerary)
+        .outerjoin(TripVersion, and_(TripVersion.trip_id == Trip.id, TripVersion.number == Trip.current_version))
+        .where(Trip.owner_id == user.id).order_by(Trip.created_at.desc())).all()
+    out = []
+    for trip, it in rows:
+        d = (it or {}).get("destination")
+        out.append(summary(trip, (it or {}).get("cover"), {"lat": d["lat"], "lng": d["lng"]} if d else None))
+    return out
 
 
 @router.get("/trips/{trip_id}", response_model=TripOut)
@@ -173,7 +189,7 @@ def retry_trip(trip_id: str, request: Request, user: User = Depends(current_user
     trip = owned_trip(db, trip_id, user)
     if trip.status != "failed":
         raise ApiError(409, "not_failed", "Only failed plans can be retried")
-    reserve_quota(db, user, "generation", request.app.state.settings.generations_per_day)
+    reserve(db, user, request, "generation")
     trip.status, trip.error, trip.progress = "generating", None, Progress().model_dump()
     db.commit()
     start_generation(request, trip.id)
@@ -191,29 +207,45 @@ def list_messages(trip_id: str, user: User = Depends(current_user), db: Session 
 
 
 @router.post("/trips/{trip_id}/messages", response_model=RefineOut)
-async def refine_trip(trip_id: str, body: MessageIn, request: Request, user: User = Depends(current_user),
-                      db: Session = Depends(get_db)):
+def refine_trip(trip_id: str, body: MessageIn, request: Request, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
     require_llm(request)
     trip = owned_trip(db, trip_id, user)
     if trip.status != "ready":
         raise ApiError(409, "not_ready", "Wait for the plan to finish before refining it")
-    reserve_quota(db, user, "refinement", request.app.state.settings.refinements_per_day)
-    itin = current_itinerary(db, trip)
-    history = [(m.role, m.content) for m in db.scalars(
-        select(TripMessage).where(TripMessage.trip_id == trip.id).order_by(TripMessage.created_at))]
+    # One change at a time per trip: two at once would each rewrite the same version.
+    busy: set[str] = request.app.state.refining
+    if trip_id in busy:
+        raise ApiError(409, "busy", "The planner is still working on your last change")
+    busy.add(trip_id)
     try:
-        reply, updated = await request.app.state.planner.refine(
-            TripRequest.model_validate(trip.request), itin, body.content, history)
-    except (LLMError, PlanningError) as exc:
-        raise ApiError(503, "llm_unavailable",
-                       "The AI planner couldn't answer right now. Please try again.") from exc
-    version = save_version(db, trip, updated, "refined", reply) if updated else None
-    user_msg = TripMessage(trip_id=trip.id, role="user", content=body.content)
-    db.add(user_msg)
-    db.flush()
-    bot_msg = TripMessage(trip_id=trip.id, role="assistant", content=reply, version=version)
-    db.add(bot_msg)
-    db.commit()
+        use = reserve(db, user, request, "refinement")
+        itin = current_itinerary(db, trip)
+        history = [(m.role, m.content) for m in db.scalars(
+            select(TripMessage).where(TripMessage.trip_id == trip.id).order_by(TripMessage.created_at))]
+        req = TripRequest.model_validate(trip.request)
+        db.commit()  # give the connection back: the AI can take a minute or more
+
+        async def work():
+            async with asyncio.timeout(request.app.state.settings.refinement_timeout_s):
+                return await request.app.state.planner.refine(req, itin, body.content, history)
+
+        try:
+            reply, updated = run_async(work())
+        except (LLMError, PlanningError, TimeoutError) as exc:
+            refund_quota(db, use)
+            raise ApiError(503, "llm_unavailable",
+                           "The AI planner couldn't answer right now. Your plan is unchanged, "
+                           "and this didn't count towards today's limit.") from exc
+        version = save_version(db, trip, updated, "refined", reply) if updated else None
+        user_msg = TripMessage(trip_id=trip.id, role="user", content=body.content)
+        db.add(user_msg)
+        db.flush()
+        bot_msg = TripMessage(trip_id=trip.id, role="assistant", content=reply, version=version)
+        db.add(bot_msg)
+        db.commit()
+    finally:
+        busy.discard(trip_id)
     return RefineOut(user_message=message_out(user_msg), assistant_message=message_out(bot_msg),
                      changed=updated is not None, trip=trip_out(db, trip))
 
@@ -231,12 +263,14 @@ def list_versions(trip_id: str, user: User = Depends(current_user), db: Session 
 
 
 @router.post("/trips/{trip_id}/versions/{number}/restore", response_model=TripOut)
-def restore_version(trip_id: str, number: int, user: User = Depends(current_user),
+def restore_version(trip_id: str, number: int, request: Request, user: User = Depends(current_user),
                     db: Session = Depends(get_db)):
     trip = owned_trip(db, trip_id, user)
     v = db.scalar(select(TripVersion).where(TripVersion.trip_id == trip.id, TripVersion.number == number))
     if v is None:
         raise not_found("Version")
+    if trip_id in request.app.state.refining:
+        raise ApiError(409, "busy", "Wait for the change in progress to finish first")
     if number == trip.current_version:
         raise ApiError(409, "already_current", "That version is already the current one")
     save_version(db, trip, Itinerary.model_validate(v.itinerary), "restored", f"Restored version {number}")

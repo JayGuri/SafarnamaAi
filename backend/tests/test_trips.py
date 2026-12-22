@@ -166,3 +166,53 @@ def test_breakfast_at_the_hotel_may_repeat():
     items = build_items(2, [ItemDraft(title="Hotel breakfast", place_name="Casa De Goa", **meal)],
                         used=["Casa De Goa"], stays=["Casa De Goa"])
     assert [i.title for i in items] == ["Breakfast at Casa De Goa"]
+
+
+def _change(day, *places):
+    return {"day": day, "theme": "New", "area": "Old City", "items": [
+        {"start_time": f"{9 + 2 * i:02d}:00", "duration_minutes": 60, "title": p, "place_name": p,
+         "category": "sight", "description": "x", "est_cost_per_person": 0} for i, p in enumerate(places)]}
+
+
+def test_refining_never_reuses_another_days_place_and_can_change_the_stay(client, ready_trip, fake_llm):
+    fake_llm.refinement = {
+        "reply": "Done", "changed_days": [_change(1, "Zephyr Amber Fort", "Brand New Garden")],
+        "lodging": [{"name": "Cheap Hostel", "area": "Old City", "est_cost_per_night": 1000, "why": "Cheaper"}]}
+    r = client.post(f"/api/trips/{ready_trip['id']}/messages", json={"content": "cheaper please"})
+    it = r.json()["trip"]["itinerary"]
+    assert [i["place_name"] for i in it["days"][0]["items"]] == ["Brand New Garden"]  # day 2 has the fort
+    assert it["lodging"][0]["name"] == "Cheap Hostel" and it["budget"]["breakdown"]["lodging"] == 2000
+
+
+def test_failed_refinement_is_refunded_and_one_runs_at_a_time(client, app, ready_trip, fake_llm):
+    app.state.settings.refinements_per_day = 1
+    url = f"/api/trips/{ready_trip['id']}/messages"
+    fake_llm.fail = {"refinement"}
+    assert client.post(url, json={"content": "hi"}).status_code == 503
+    fake_llm.fail = set()
+    app.state.refining.add(ready_trip["id"])
+    assert client.post(url, json={"content": "hi"}).json()["error"]["code"] == "busy"
+    app.state.refining.clear()
+    assert client.post(url, json={"content": "hi"}).status_code == 200  # the failure didn't use it up
+
+
+def test_site_wide_cap_stops_generation(client, app):
+    register(client)
+    app.state.settings.generations_per_day_total = 0
+    r = client.post("/api/trips", json=trip_body())
+    assert r.status_code == 429 and r.json()["error"]["code"] == "site_busy"
+
+
+def test_map_outage_is_not_reported_as_a_typo(client, app):
+    from app.services.geo import GeoUnavailable
+
+    async def down(*_):
+        raise GeoUnavailable
+
+    register(client)
+    app.state.geo.city = down
+    trip = wait_ready(client, client.post("/api/trips", json=trip_body()).json()["id"])
+    assert trip["status"] == "failed" and "map service" in trip["error"]
+    # The journal still saves the note, just without a pin.
+    e = client.post(f"/api/trips/{trip['id']}/journal", json={"place_name": "Somewhere"})
+    assert e.status_code == 201 and e.json()["location"] is None

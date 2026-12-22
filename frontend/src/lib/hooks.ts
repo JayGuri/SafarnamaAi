@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { findCity } from "./places";
 import { api, type Meta, type Place, type User } from "./api";
 
 /** The signed-in user, or null when signed out. */
@@ -14,13 +15,18 @@ export function useMe() {
   });
 }
 
-/** Locates a typed place name for the planner's globe preview. Each name is looked up once; misses aren't retried. */
+/** Locates a typed place for the planner's globe: well-known cities at once, anything else through the API after a pause. */
 export function usePlace(name: string) {
-  const q = name.trim();
+  const [q, setQ] = useState(name.trim());
+  useEffect(() => {
+    const t = setTimeout(() => setQ(name.trim()), findCity(name) ? 0 : 700);
+    return () => clearTimeout(t);
+  }, [name]);
+  const city = findCity(q);
   return useQuery({
     queryKey: ["place", q.toLowerCase()],
-    queryFn: () => api<Place>(`/places?q=${encodeURIComponent(q)}`),
-    enabled: q.length >= 2,
+    queryFn: () => (city ? Promise.resolve<Place>(city) : api<Place>(`/places?q=${encodeURIComponent(q)}`)),
+    enabled: q.length >= 3,
     staleTime: Infinity,
     retry: false,
   });
@@ -28,17 +34,4 @@ export function usePlace(name: string) {
 
 export function useMeta() {
   return useQuery({ queryKey: ["meta"], queryFn: () => api<Meta>("/meta"), staleTime: 5 * 60_000 });
-}
-
-/** Whether a CSS media query matches; false during server rendering. */
-export function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const m = window.matchMedia(query);
-      m.addEventListener("change", onChange);
-      return () => m.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  );
 }

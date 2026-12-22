@@ -69,8 +69,10 @@ def test_health_and_meta(client):
     assert "INR" in meta["currencies"] and meta["limits"]["max_trip_days"] == 14
 
 
-def test_place_lookup_needs_sign_in_and_reports_misses(client):
-    assert client.get("/api/places", params={"q": "Jaipur"}).status_code == 401
+def test_place_lookup_works_signed_out_within_limits(client):
+    for _ in range(30):
+        assert client.get("/api/places", params={"q": "Jaipur"}).status_code == 200
+    assert client.get("/api/places", params={"q": "Jaipur"}).status_code == 429
     register(client)
     r = client.get("/api/places", params={"q": "Jaipur"})
     assert r.status_code == 200 and r.json()["lat"] == 26.9
@@ -103,3 +105,23 @@ def test_session_answers_signed_out_visitors_without_an_error(client):
     assert r.status_code == 200 and r.json() is None
     register(client)
     assert client.get("/api/auth/session").json()["email"]
+
+
+def test_new_accounts_are_rationed_per_address(client):
+    for i in range(10):
+        register(client, email=f"u{i}@example.com")
+    r = client.post("/api/auth/register", json={**GOOD, "email": "u11@example.com", "name": "Late"})
+    assert r.status_code == 429
+
+
+def test_change_password_signs_other_browsers_out(app, client):
+    register(client)
+    with other_client(app) as other:
+        other.post("/api/auth/login", json={"email": "a@example.com", "password": "correct-horse"})
+        bad = client.post("/api/auth/password", json={"current_password": "nope", "new_password": "battery-staple"})
+        assert bad.status_code == 422 and bad.json()["error"]["details"][0]["field"] == "current_password"
+        ok = client.post("/api/auth/password",
+                         json={"current_password": "correct-horse", "new_password": "battery-staple"})
+        assert ok.status_code == 204
+        assert client.get("/api/auth/me").status_code == 200
+        assert other.get("/api/auth/me").status_code == 401

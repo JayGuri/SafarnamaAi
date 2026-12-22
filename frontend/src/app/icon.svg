@@ -1,12 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="g" x1="8" y1="52" x2="56" y2="12" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#c2532f"/><stop offset="1" stop-color="#e9a23b"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="#f6f1e9"/>
-  <ellipse cx="32" cy="34" rx="22" ry="22" stroke="#1f6f6b" stroke-opacity=".55" stroke-width="2.5"/>
-  <path d="M14 44C22 22 40 14 50 18" stroke="url(#g)" stroke-width="4.5" stroke-linecap="round"/>
-  <circle cx="14" cy="44" r="4" fill="#c2532f"/>
-  <path d="M50 10l2.2 5.8L58 18l-5.8 2.2L50 26l-2.2-5.8L42 18l5.8-2.2z" fill="#e9a23b"/>
+  <circle cx="32" cy="32" r="31" fill="#ffb81c"/>
+  <path d="M14 43C19 24 33 15 49 20" stroke="#16204a" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="14.500" cy="43" r="6.500" fill="#16204a"/>
+  <circle cx="49" cy="20.500" r="8.500" fill="#c9175d" stroke="#ffb81c" stroke-width="3"/>
 </svg>

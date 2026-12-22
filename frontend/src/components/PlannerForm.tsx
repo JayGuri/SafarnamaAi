@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type Meta, type TripRequest } from "@/lib/api";
 import { addDays, dateRange, isoDate, money, plural, tripDays } from "@/lib/format";
 import { DEFAULT_CURRENCIES, DEFAULT_INTERESTS, DEFAULT_LIMITS, emptyForm, NOTES_MAX, STEPS, stepErrors, toRequest, validatePlan, type Errors, type PlanForm } from "@/lib/validate";
+import { CityInput } from "./CityInput";
 import { Alert, Button, CheckIcon, cx, FieldMessage, Input, Select, Textarea } from "./ui";
 
 const GROUPS = [
@@ -46,21 +47,25 @@ type Props = {
   serverError?: Error | null;
   /** Also receives the raw form, so the page can keep it as a draft (e.g. across signing in). */
   onSubmit: (req: TripRequest, form: PlanForm) => void;
-  /** A saved draft to start from. */
+  /** A saved draft to start from, and the step it was left on. */
   initial?: PlanForm;
-  /** Called when the From or To field loses focus, so the page can preview the route. */
-  onPlaceCommit?: (field: "origin" | "destination", value: string) => void;
+  initialStep?: number;
+  /** Called on every change, so the page can keep a draft and preview the route. */
+  onDraft?: (form: PlanForm, step: number) => void;
   today?: string;
 };
 
-export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCommit, initial, today = isoDate(new Date()) }: Props) {
+export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, initial, initialStep = 0, today = isoDate(new Date()) }: Props) {
   const limits = meta?.limits ?? DEFAULT_LIMITS;
   const [f, setF] = useState<PlanForm>(() => initial ?? emptyForm());
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
+  const [fromReview, setFromReview] = useState(false); // an "Edit" link goes back to the review, not through every step
   const [errors, setErrors] = useState<Errors>({});
   const [shownServer, setShownServer] = useState(serverError);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => onDraft?.(f, step), [f, step, onDraft]);
 
   // Server-side field errors (422) jump back to the first step that has one.
   if (serverError !== shownServer) {
@@ -95,7 +100,8 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
         focusFirstError(errs);
         return;
       }
-      goTo(step + 1);
+      goTo(fromReview ? LAST : step + 1);
+      setFromReview(false);
       return;
     }
     setErrors(all);
@@ -127,7 +133,7 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
         </div>
         <div className="flex gap-1.5">
           {STEPS.map((s, i) => (
-            <span key={s.title} className={cx("h-1.5 flex-1 rounded-full transition-colors duration-300", i <= step ? "bg-vermilion" : "bg-ink/10")} />
+            <span key={s.title} className={cx("h-1.5 flex-1 rounded-full transition-colors duration-300", i <= step ? "bg-marigold" : "bg-ink/15")} />
           ))}
         </div>
       </div>
@@ -149,7 +155,7 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
                   aria-hidden="true"
                   className={cx(
                     "grid size-8 shrink-0 place-items-center rounded-full border font-display text-base transition-colors duration-300",
-                    i === step && "border-vermilion bg-vermilion text-white",
+                    i === step && "border-marigold bg-marigold text-ink",
                     i < step && "border-ink bg-ink text-paper",
                     i > step && "border-dashed border-ink/40",
                   )}
@@ -177,8 +183,8 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
         {step === 0 && (
           <fieldset className="grid gap-5 sm:grid-cols-2">
             <legend className="sr-only">Where and when</legend>
-            <Input label="From" name="origin" value={f.origin} onChange={(e) => set("origin", e.target.value)} onBlur={(e) => onPlaceCommit?.("origin", e.target.value)} error={errors.origin} placeholder="e.g. Mumbai" autoComplete="off" maxLength={120} />
-            <Input label="To" name="destination" value={f.destination} onChange={(e) => set("destination", e.target.value)} onBlur={(e) => onPlaceCommit?.("destination", e.target.value)} error={errors.destination} placeholder="e.g. Jaipur" autoComplete="off" maxLength={120} />
+            <CityInput label="From" name="origin" value={f.origin} onChange={(v) => set("origin", v)} error={errors.origin} placeholder="e.g. Mumbai" />
+            <CityInput label="To" name="destination" value={f.destination} onChange={(v) => set("destination", v)} error={errors.destination} placeholder="e.g. Jaipur" />
             <Input
               label="Start date"
               name="start_date"
@@ -267,7 +273,14 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
 
         {step === 4 && <Requirements value={f.notes} onChange={(v) => set("notes", v)} error={errors.notes} />}
 
-        {step === LAST && <Review f={f} days={days} onEdit={goTo} />}
+        {step === LAST && <Review
+            f={f}
+            days={days}
+            onEdit={(n) => {
+              setFromReview(true);
+              goTo(n);
+            }}
+          />}
 
         {step === LAST && serverError && (
           <Alert title="The plan wasn't started">
@@ -282,8 +295,8 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onPlaceCo
               Back
             </Button>
           )}
-          <Button type="submit" variant={step === LAST ? "accent" : "primary"} loading={submitting} disabled={step === LAST && meta?.llm_configured === false}>
-            {step === LAST ? "Create my plan" : "Continue"}
+          <Button type="submit" loading={submitting} disabled={step === LAST && meta?.llm_configured === false}>
+            {step === LAST ? "Create my plan" : fromReview ? "Save and review" : "Continue"}
           </Button>
           {step === LAST && meta?.llm_configured === false && <p className="text-sm text-ink-soft">Plan generation isn&apos;t set up on this server yet.</p>}
         </div>
@@ -311,20 +324,20 @@ function Choice<T extends string>({
   return (
     <fieldset aria-describedby={error ? errId : undefined} className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-semibold">{legend}</legend>
-      <div className={cx("grid gap-2", options.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "sm:grid-cols-3")}>
+      <div className={cx("grid gap-2", options.length === 4 ? "grid-cols-2" : "sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3")}>
         {options.map((o) => (
           <label
             key={o.value}
             className={cx(
               "relative flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-control)] border bg-card p-3 transition-colors duration-150",
-              "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilion",
-              value === o.value ? "border-marigold bg-marigold/10 shadow-[inset_0_0_0_1px_var(--color-marigold)]" : error ? "border-crimson" : "border-ink/25 hover:border-ink/60",
+              "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-rani",
+              value === o.value ? "border-ink bg-marigold-soft shadow-[inset_0_0_0_1px_var(--color-ink)]" : error ? "border-crimson" : "border-ink/50 hover:border-ink/80",
             )}
           >
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
             <span className="flex items-center justify-between font-semibold">
               {o.label}
-              {value === o.value && <CheckIcon className="size-4 text-vermilion" />}
+              {value === o.value && <CheckIcon className="size-4 text-rani" />}
             </span>
             <span className="text-sm text-ink-soft">{o.body}</span>
           </label>
@@ -363,8 +376,8 @@ function Interests({ options, value, onChange, error }: { options: string[]; val
               key={i}
               className={cx(
                 "flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors duration-150",
-                "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilion",
-                on ? "border-ink bg-ink text-paper" : "border-ink/25 bg-card hover:border-ink/60",
+                "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-rani",
+                on ? "border-ink bg-ink text-paper" : "border-ink/50 bg-card hover:border-ink/80",
                 !on && full && "cursor-not-allowed opacity-50",
               )}
             >
@@ -445,7 +458,7 @@ function Requirements({ value, onChange, error }: { value: string; onChange: (v:
                 disabled={on}
                 className={cx(
                   "min-h-10 rounded-full border px-3.5 py-1.5 text-left text-sm font-medium transition-colors duration-150",
-                  on ? "border-ink bg-ink text-paper" : "border-ink/20 bg-card hover:border-ink/60 active:scale-[0.98]",
+                  on ? "border-ink bg-ink text-paper" : "border-ink/50 bg-card hover:border-ink/80 active:scale-[0.98]",
                 )}
               >
                 {on ? <CheckIcon className="mr-1 inline size-3.5 align-[-2px]" /> : "+ "}
@@ -465,7 +478,7 @@ function Review({ f, days, onEdit }: { f: PlanForm; days: number; onEdit: (step:
       <dt className="w-40 shrink-0 text-sm font-semibold text-ink-soft">{label}</dt>
       <dd className="flex-1">{value}</dd>
       <dd>
-        <button type="button" onClick={() => onEdit(step)} className="text-sm font-semibold underline underline-offset-4 hover:text-vermilion-deep">
+        <button type="button" onClick={() => onEdit(step)} className="text-sm font-semibold underline underline-offset-4 hover:text-rani-deep">
           Edit<span className="sr-only"> {label.toLowerCase()}</span>
         </button>
       </dd>

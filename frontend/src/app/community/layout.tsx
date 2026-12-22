@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Community trips",
-  description: "Browse real trip plans shared by travellers: day-by-day itineraries with places, costs and tips you can copy and make your own.",
+  title: { default: "Group trips", template: "%s | Safarnama" },
+  description: "Join a trip another traveller is organising. Read the full day-by-day plan with places and costs, see the seats left, or copy the plan for yourself.",
   alternates: { canonical: "/community" },
 };
 

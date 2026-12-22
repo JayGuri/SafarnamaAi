@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { Globe } from "@/components/Globe";
 import { RequireAuth } from "@/components/RequireAuth";
 import {
   Badge,
@@ -23,7 +24,7 @@ const STATUS = {
 
 export default function TripsPage() {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <RequireAuth>{() => <Trips />}</RequireAuth>
     </div>
   );
@@ -70,13 +71,14 @@ function Trips() {
           you can refine, share and take with you.
         </EmptyState>
       )}
+      <TripsGlobe trips={trips.data ?? []} />
       {!!trips.data?.length && (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {trips.data.map((t) => (
             <li key={t.id}>
               <Link
                 href={`/trips/${t.id}`}
-                className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-rule bg-card shadow-lift transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-ink/30"
+                className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-rule bg-card transition-colors duration-150 hover:border-ink"
               >
                 <div className="relative">
                   <PhotoBand
@@ -92,13 +94,13 @@ function Trips() {
                   </Badge>
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-5">
-                  <h2 className="text-xl leading-snug group-hover:text-vermilion">
+                  <h2 className="text-xl leading-snug group-hover:text-rani">
                     {t.title}
                   </h2>
                   <p className="text-ink-soft">
-                    {t.origin} → {t.destination}
+                    {t.origin} to {t.destination}
                   </p>
-                  <p className="mt-auto flex flex-wrap justify-between gap-2 border-t border-dashed border-rule pt-3 text-sm text-ink-soft">
+                  <p className="mt-auto flex flex-wrap justify-between gap-2 border-t border-rule pt-3 text-sm text-ink-soft">
                     <span>
                       {dateRange(t.start_date, t.end_date)} (
                       {plural(tripDays(t.start_date, t.end_date), "day")})
@@ -115,4 +117,13 @@ function Trips() {
       )}
     </div>
   );
+}
+
+/** Every trip as a pin on one globe. */
+function TripsGlobe({ trips }: { trips: TripSummary[] }) {
+  const pins = trips.flatMap((t) =>
+    t.location ? [{ ...t.location, title: t.title, detail: dateRange(t.start_date, t.end_date), href: `/trips/${t.id}` }] : [],
+  );
+  if (!pins.length) return null;
+  return <Globe world scene={{ origin: null, destination: null, stops: [], routes: [], pins }} label="Your trips on the globe" className="h-80 sm:h-[26rem]" />;
 }

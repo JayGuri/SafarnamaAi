@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { Globe } from "@/components/Globe";
 import {
   Badge,
   Button,
@@ -48,8 +49,22 @@ const TIER: Record<string, string> = {
 };
 
 export default function CommunityPage() {
+  const me = useMe();
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-6">
+      <PageHeader
+        title="Group trips"
+        actions={
+          me.data ? (
+            <ButtonLink href="/trips" variant="secondary">
+              Publish one of my trips
+            </ButtonLink>
+          ) : null
+        }
+      >
+        Plans other travellers have published with seats to fill. Read the full
+        itinerary, then join or copy it to your own trips.
+      </PageHeader>
       <Suspense fallback={<LoadingBlock />}>
         <Community />
       </Suspense>
@@ -61,7 +76,6 @@ function Community() {
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
-  const me = useMe();
   const applied = Object.fromEntries(
     FILTERS.map((k) => [k, params.get(k) ?? ""]),
   ) as Filters;
@@ -87,19 +101,22 @@ function Community() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Group trips"
-        actions={
-          me.data ? (
-            <ButtonLink href="/trips" variant="secondary">
-              Publish one of my trips
-            </ButtonLink>
-          ) : null
-        }
-      >
-        Plans other travellers have published with seats to fill. Read the full
-        itinerary, then join or copy it to your own trips.
-      </PageHeader>
+      {listings.data?.items.some((l) => l.location) && (
+        <Globe
+          world
+          label="These trips on the globe"
+          className="h-72 sm:h-96"
+          scene={{
+            origin: null,
+            destination: null,
+            stops: [],
+            routes: [],
+            pins: listings.data.items.flatMap((l) =>
+              l.location ? [{ ...l.location, title: l.title, detail: `${dateRange(l.start_date, l.end_date)}, ${plural(l.capacity - l.seats_taken, "seat")} left`, href: `/community/${l.id}` }] : [],
+            ),
+          }}
+        />
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[17rem_1fr]">
         <FilterForm
@@ -267,9 +284,6 @@ function FilterForm({
         className="-mt-1 flex items-center justify-between text-sm font-semibold text-ink-soft hover:text-ink lg:hidden"
       >
         {more ? "Fewer filters" : `More filters${active ? ` (${active} on)` : ""}`}
-        <span aria-hidden="true" className={more ? "rotate-180 transition-transform" : "transition-transform"}>
-          ▾
-        </span>
       </button>
       <div id="more-filters" className={more ? "flex flex-col gap-4" : "hidden flex-col gap-4 lg:flex"}>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
@@ -357,13 +371,13 @@ function ListingCard({ l }: { l: Listing }) {
   return (
     <Link
       href={`/community/${l.id}`}
-      className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-rule bg-card shadow-lift transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-ink/30"
+      className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-rule bg-card transition-colors duration-150 hover:border-ink"
     >
       <PhotoBand src={l.cover?.url} place={l.destination} className="h-40" />
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-xl leading-snug group-hover:text-vermilion">
+            <h3 className="text-xl leading-snug group-hover:text-rani">
               {l.title}
             </h3>
             <p className="text-ink-soft">
@@ -386,7 +400,7 @@ function ListingCard({ l }: { l: Listing }) {
           <Badge>{GROUP[l.group_type]}</Badge>
           <Badge>{TIER[l.budget_tier]}</Badge>
         </div>
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-dashed border-rule pt-3">
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-rule pt-3">
           <p className="text-sm">
             <span className="font-semibold">
               {l.status === "full"
@@ -400,7 +414,7 @@ function ListingCard({ l }: { l: Listing }) {
             {l.price_per_person > 0
               ? money(l.price_per_person, l.currency)
               : "Free"}
-            <span className="block font-sans text-xs text-ink-faint">
+            <span className="block font-sans text-xs font-normal text-ink-faint">
               per person
             </span>
           </p>

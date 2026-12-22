@@ -107,6 +107,7 @@ tip (one concrete insider tip: best time, what to order, where to stand, how to 
 getting_here (how to reach it from the previous stop with mode and minutes, e.g. "12 min by
 auto-rickshaw"; empty for the first stop of the day).
 {"Day 1 starts with arrival; keep it light." if day_no == 1 else ""}{"This is the last day; leave time to travel home." if day_no == req.days and req.days > 1 else ""}
+Do not list the journey from {req.origin} or back home as an item: it is planned and costed separately.
 If it rains, prefer indoor options.{_recheck(req)}"""
 
 
@@ -141,9 +142,12 @@ def refine(req: TripRequest, itin: Itinerary, message: str, history: list[tuple[
                    for i in d.items]}
         for d in itin.days
     ]
+    stays = [{"name": x.name, "area": x.area, "est_cost_per_night": x.est_cost_per_night, "why": x.why}
+             for x in itin.lodging]
     past = "\n".join(f"{role}: {text}" for role, text in history[-6:])
     return f"""{_trip_facts(req, itin.destination.country)}
 Budget status: estimated {itin.budget.estimated_total:,.0f} of {itin.budget.total_budget:,.0f} {itin.currency}.
+Current stays (the first one is booked in the budget): {json.dumps(stays, ensure_ascii=False)}
 Current plan:
 {json.dumps(compact, ensure_ascii=False)}
 
@@ -154,7 +158,9 @@ Traveller's request:
 {message}
 
 Answer the request. Keep following the traveller requirements above in every changed day. If it needs changes, return in changed_days ONLY the days that change, each
-complete (all items for that day, in time order). Leave other days out. You cannot change the
+complete (all items for that day, in time order). Leave other days out, and never use a place that
+another day already visits. To change where they stay (for example to cut the cost), return the full
+new list in lodging; otherwise leave it null. You cannot change the
 destination, dates or number of days: if asked, explain that they should plan a new trip and
 return no changed days. If it is just a question, answer it and return no changed days.
 reply: 1-3 friendly sentences saying what you changed or answering the question."""
