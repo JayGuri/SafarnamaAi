@@ -80,3 +80,14 @@ def test_a_trip_is_planned_even_if_every_lookup_service_is_down(client, app, set
     assert trip["status"] == "ready", trip["error"]
     assert "could not be checked" in " ".join(trip["itinerary"]["warnings"])
     assert client.get("/api/health/ready").json()["place_lookups"]["photon"] == "HTTP 403"
+
+
+@respx.mock
+async def test_one_bad_search_does_not_switch_a_service_off(geo):
+    respx.get(re.compile("nominatim|wikipedia")).respond(503)
+    photon = respx.get(re.compile("photon")).mock(side_effect=[
+        httpx.Response(400), httpx.Response(200, json={"features": [{"geometry": {"coordinates": [80.64, 7.29]}}]})])
+    with pytest.raises(GeoUnavailable):
+        await geo.near("???", KANDY)
+    assert await geo.near("Kandy Lake", KANDY) == KANDY
+    assert photon.call_count == 2

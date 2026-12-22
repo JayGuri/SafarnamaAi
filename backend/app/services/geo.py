@@ -96,8 +96,11 @@ class Geocoder:
                 r.raise_for_status()
                 data = r.json()
             except (httpx.HTTPError, ValueError) as exc:
-                refused = isinstance(exc, httpx.HTTPStatusError)
-                why = f"HTTP {exc.response.status_code}" if refused else type(exc).__name__
+                code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+                if code in (400, 404, 413, 414, 422):  # this one search is at fault, not the service
+                    log.info("%s rejected a search: HTTP %d", service, code)
+                    raise GeoUnavailable from exc
+                why = f"HTTP {code}" if code else type(exc).__name__
                 log.warning("%s failed: %s; skipping it for %d s", service, why, BACKOFF_S)
                 self.status[service] = why
                 self._down_until[service] = time.monotonic() + BACKOFF_S
