@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { HomeCost } from "@/components/HomeCost";
 import { HomeHero } from "@/components/HomeHero";
-import { ButtonLink, cx } from "@/components/ui";
+import { ButtonLink, CheckIcon, cx } from "@/components/ui";
 import { DESTINATIONS, photoOf } from "@/lib/destinations";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -20,24 +22,52 @@ const JSON_LD = {
   offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
 };
 
-const STEPS = [
-  ["You describe the trip", "Dates, who's going, the budget, what you enjoy, and any rules such as diet or step-free access."],
-  ["We collect the facts", "The destination is found on OpenStreetMap, its Wikivoyage guide is read, and Open-Meteo gives the weather for your dates."],
-  ["A language model drafts it", "First an outline, then each day separately, so a long trip still holds together."],
-  ["Code checks the draft", "Each place is looked up near your destination. Anything we can't find is marked, and the budget is added up line by line."],
-];
-
-const AFTER = [
-  ["Change it by asking", "Say “slower morning on day 2” or “vegetarian dinner”. Only the days that need it change, and you can restore any version."],
-  ["Send one link", "Friends can open the plan and its map without an account."],
-  ["Find company", "Publish the plan with a seat count and price per person, or join a trip someone else is running."],
-  ["Keep the journal", "Add notes and photos along the way. Each one is pinned on the trip's map."],
+const STEPS: [title: string, body: string, example: ReactNode][] = [
+  [
+    "You describe the trip",
+    "Dates, who's going, what you enjoy, and any rules such as diet or step-free access. You see the usual cost as you go.",
+    <p key="e" className="rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-ink">Sri Lanka, 6 days, four friends. Beaches, no museums, half of us vegetarian.</p>,
+  ],
+  [
+    "We collect the facts",
+    "The weather for your dates, the destination's Wikivoyage guide, and where it all is.",
+    <ul key="e" className="flex flex-wrap gap-2">
+      {["24 to 31 °C", "Dry on the south coast", "Guide found"].map((t) => (
+        <li key={t} className="rounded-full border border-white/50 px-3.5 py-1.5 font-semibold">{t}</li>
+      ))}
+    </ul>,
+  ],
+  [
+    "AI drafts each day",
+    "First an outline, then each day on its own, with a spending limit so the total stays near your budget.",
+    <ol key="e" className="flex flex-col gap-1.5">
+      {[["Day 1", "Colombo", "bg-rani"], ["Day 2", "Sigiriya", "bg-lagoon"], ["Day 3", "Kandy", "bg-[#9a5b00]"]].map(([d, t, c]) => (
+        <li key={d} className="flex items-center gap-3 rounded-lg bg-white px-3 py-1.5 text-ink">
+          <span className={`rounded-md px-2 text-sm font-bold text-white ${c}`}>{d}</span>
+          <span className="font-semibold">{t}</span>
+        </li>
+      ))}
+    </ol>,
+  ],
+  [
+    "Code checks the draft",
+    "Every place is looked up on the map and every cost is added up. Anything we can't find is marked.",
+    <ul key="e" className="flex flex-col gap-1.5 font-semibold">
+      {["Sigiriya is on the map", "Temple of the Tooth is on the map", "Costs added up"].map((t) => (
+        <li key={t} className="flex items-center gap-2.5">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-marigold text-ink"><CheckIcon className="size-3.5" /></span>
+          {t}
+        </li>
+      ))}
+    </ul>,
+  ],
 ];
 
 export default function Home() {
   const month = new Date().getMonth() + 1;
   const monthName = new Intl.DateTimeFormat("en", { month: "long" }).format(new Date());
   const picks = DESTINATIONS.filter((d) => d.months.includes(month)).slice(0, 5);
+  const journal = DESTINATIONS.find((d) => d.slug === "varanasi") ?? DESTINATIONS[0];
   const featured = process.env.NEXT_PUBLIC_FEATURED_SHARE_ID;
   return (
     <>
@@ -58,19 +88,18 @@ export default function Home() {
             const photo = photoOf(d);
             return (
               <li key={d.slug} className={cx(i === 0 && "sm:col-span-2 lg:row-span-2")}>
-                <Link href={`/destinations/${d.slug}`} className="group flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] bg-card">
-                  <span className={cx("relative block min-h-44 flex-1 overflow-hidden", i === 0 && "min-h-64")}>
-                    <Image
-                      src={photo.src}
-                      alt={photo.alt}
-                      fill
-                      sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"}
-                      className="object-cover transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:scale-[1.03]"
-                    />
-                  </span>
-                  <span className="flex flex-col p-4">
-                    <span className={cx("font-display", i === 0 ? "text-3xl" : "text-xl")}>{d.name}</span>
-                    <span className={cx("leading-snug text-ink-soft", i > 0 && "text-[0.97rem]")}>{d.line}</span>
+                <Link href={`/destinations/${d.slug}`} className={cx("group relative isolate flex h-full min-h-64 flex-col justify-end overflow-hidden rounded-[var(--radius-card)] bg-night text-white", i === 0 && "min-h-96")}>
+                  <Image
+                    src={photo.src}
+                    alt={photo.alt}
+                    fill
+                    sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"}
+                    className="-z-20 object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.05]"
+                  />
+                  <span aria-hidden="true" className="photo-shade absolute inset-0 -z-10" />
+                  <span className={cx("flex flex-col gap-1 p-4", i === 0 && "sm:p-7")}>
+                    <span className={cx("font-display", i === 0 ? "text-5xl sm:text-6xl" : "text-2xl")}>{d.name}</span>
+                    <span className={cx("leading-snug", i === 0 ? "text-lg" : "text-[0.97rem]")}>{d.line}</span>
                   </span>
                 </Link>
               </li>
@@ -78,6 +107,8 @@ export default function Home() {
           })}
         </ul>
       </section>
+
+      <HomeCost />
 
       <section aria-labelledby="see" className="bg-card">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-20 sm:px-6 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
@@ -118,46 +149,77 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="how" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24">
-        <h2 id="how" className="max-w-3xl text-4xl sm:text-5xl">
-          The AI writes the plan. It doesn&apos;t get the last word.
-        </h2>
-        <ol className="mt-12 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(([title, body], i) => (
-            <li key={title} className="flex flex-col gap-2 border-t-4 border-ink pt-4">
-              <h3 className="text-xl">
-                {i + 1}. {title}
-              </h3>
-              <p className="text-ink-soft">{body}</p>
-            </li>
-          ))}
-        </ol>
+      <section aria-labelledby="how" className="on-night overflow-hidden bg-night text-white">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28">
+          <h2 id="how" className="max-w-4xl text-4xl sm:text-6xl">
+            The AI writes the plan. It doesn&apos;t get the last word.
+          </h2>
+          <ol className="how mt-14 grid gap-y-12 lg:grid-cols-4 lg:gap-x-8">
+            {STEPS.map(([title, body, example], i) => (
+              <li key={title} className="how-step">
+                <span aria-hidden="true" className="how-stop">{i + 1}</span>
+                <h3 className="text-2xl">{title}</h3>
+                <p className="mt-2 text-white/85">{body}</p>
+                <div className="mt-5">{example}</div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
-      <section aria-labelledby="after" className="bg-paper-deep">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-20 sm:px-6 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
-          <h2 id="after" className="text-4xl sm:text-5xl">
-            After the first draft
-          </h2>
-          <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-            {AFTER.map(([title, body]) => (
-              <div key={title}>
-                <dt className="text-xl font-bold">{title}</dt>
-                <dd className="mt-1 text-ink-soft">{body}</dd>
-              </div>
-            ))}
-          </dl>
+      <section aria-labelledby="after" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28">
+        <h2 id="after" className="max-w-3xl text-4xl sm:text-6xl">
+          Then make it yours
+        </h2>
+        <div className="mt-12 grid gap-4 lg:grid-cols-6">
+          <Tile className="bg-marigold lg:col-span-4" title="Change it by asking" body="Only the days that need it change, and you can bring back any version.">
+            <div className="flex flex-col gap-2">
+              <p className="self-end rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Slower morning on day 2, and find us a vegetarian dinner</p>
+              <p className="self-start rounded-2xl rounded-bl-sm bg-white px-4 py-2.5">Day 2 now starts at ten, with dinner at a vegetarian place near your hotel.</p>
+            </div>
+          </Tile>
+          <Tile className="bg-lagoon text-white lg:col-span-2" title="Send one link" body="Friends open the plan and its map without an account.">
+            <p aria-hidden="true" className="flex items-center justify-between gap-3 rounded-full bg-white py-1.5 pr-1.5 pl-4 text-ink">
+              <span className="truncate">Your trip&apos;s link</span>
+              <span className="rounded-full bg-ink px-3.5 py-1.5 text-sm font-bold text-white">Copy</span>
+            </p>
+          </Tile>
+          <Tile className="bg-leaf text-white lg:col-span-2" title="Find company" body="Publish the plan with a seat count and a price each, or join a trip someone else is running.">
+            <p className="flex gap-1.5" role="img" aria-label="Example: four of six seats taken">
+              {[1, 1, 1, 1, 0, 0].map((on, i) => (
+                <span key={i} className={cx("size-8 rounded-full border-2 border-white", on === 1 && "bg-white")} />
+              ))}
+            </p>
+          </Tile>
+          <div className="relative isolate flex min-h-72 flex-col justify-end overflow-hidden rounded-[var(--radius-card)] bg-night p-6 text-white sm:p-8 lg:col-span-4">
+            <Image src={photoOf(journal).src} alt={photoOf(journal).alt} fill sizes="(min-width: 1024px) 66vw, 100vw" className="-z-20 object-cover" />
+            <span aria-hidden="true" className="photo-shade absolute inset-0 -z-10" />
+            <h3 className="text-3xl">Keep the journal</h3>
+            <p className="mt-1 max-w-md text-lg">Add notes and photos along the way. Each one is pinned on the trip&apos;s map.</p>
+          </div>
         </div>
       </section>
 
       <section className="bg-marigold">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <h2 className="text-4xl sm:text-5xl">Your plan takes a minute or two.</h2>
+          <h2 className="text-4xl sm:text-6xl">Your plan takes a minute or two.</h2>
           <ButtonLink href="/plan" size="lg" variant="accent">
             Plan a trip
           </ButtonLink>
         </div>
       </section>
     </>
+  );
+}
+
+function Tile({ title, body, className, children }: { title: string; body: string; className: string; children?: ReactNode }) {
+  return (
+    <div className={cx("flex min-h-64 flex-col justify-between gap-8 rounded-[var(--radius-card)] p-6 sm:p-8", className)}>
+      <div>
+        <h3 className="text-3xl">{title}</h3>
+        <p className="mt-1 max-w-md text-lg">{body}</p>
+      </div>
+      {children}
+    </div>
   );
 }

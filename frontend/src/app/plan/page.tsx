@@ -6,9 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { PlannerForm } from "@/components/PlannerForm";
 import { RoutePreview } from "@/components/RoutePreview";
-import { Alert, Button, PageHeader } from "@/components/ui";
+import { CostTicket } from "@/components/TripCost";
+import { Alert, Button } from "@/components/ui";
 import { api, ApiError, type TripOut, type TripRequest } from "@/lib/api";
-import { useMe, useMeta } from "@/lib/hooks";
+import { useMe, useMeta, usePlace } from "@/lib/hooks";
+import { estimateTrip } from "@/lib/estimate";
+import { plural, tripDays } from "@/lib/format";
 import { emptyForm, STEPS, type PlanForm } from "@/lib/validate";
 
 const DRAFT = "safarnama:plan-draft";
@@ -78,11 +81,17 @@ function Plan({ from, to }: { from: string; to: string }) {
     const changed = (from && from !== d.form.origin) || (to && to !== d.form.destination);
     return changed ? { form: { ...d.form, origin: from || d.form.origin, destination: to || d.form.destination }, step: 0 } : d;
   }, [rawDraft, from, to]);
-  const [names, setNames] = useState({ origin: from, destination: to });
+  const [live, setLive] = useState<PlanForm>(() => ({ ...emptyForm(), origin: from, destination: to }));
+  const start = usePlace(live.origin).data;
+  const end = usePlace(live.destination).data;
+  const days = live.start_date && live.end_date >= live.start_date ? tripDays(live.start_date, live.end_date) : 0;
+  const people = Number(live.travelers) || 0;
+  const tier = live.budget_tier || "comfort";
+  const estimate = start && end ? estimateTrip({ from: start, to: end, days, people, tier, group: live.group_type, pace: live.pace, start: live.start_date, currency: live.currency }) : null;
   const onDraft = useCallback((form: PlanForm, step: number) => {
     // Nothing typed yet: don't replace a saved draft with an empty form while the page is still starting up.
     if (form.origin || form.destination) saveDraft({ form, step });
-    setNames({ origin: form.origin, destination: form.destination });
+    setLive(form);
   }, []);
 
   const toSignIn = (form: PlanForm) => {
@@ -107,10 +116,10 @@ function Plan({ from, to }: { from: string; to: string }) {
   });
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <div className="flex flex-col gap-6 sm:gap-8">
-          <PageHeader title="Plan a trip">Six short steps. Change anything before the plan is made, and refine it afterwards by chatting.</PageHeader>
+    <div className="grid items-start lg:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]">
+      <div className="px-4 py-6 sm:px-6 sm:py-10 lg:flex lg:justify-end lg:px-10 xl:px-14">
+        <div className="flex w-full max-w-2xl flex-col gap-6">
+          <h1 className="text-4xl sm:text-5xl">Plan a trip</h1>
           {me.data === null && (
             <p className="rounded-[var(--radius-card)] border border-rule bg-card px-4 py-3 text-sm text-ink-soft">
               Fill it in now. You&apos;ll{" "}
@@ -147,14 +156,20 @@ function Plan({ from, to }: { from: string; to: string }) {
             serverError={create.error instanceof ApiError && create.error.status === 401 ? null : create.error}
             onSubmit={(req, form) => (me.data === null ? toSignIn(form) : create.mutate({ req, form }))}
             onDraft={onDraft}
+            from={start}
+            to={end}
           />
         </div>
-        <RoutePreview
-          origin={names.origin}
-          destination={names.destination}
-          className="max-lg:order-first lg:sticky lg:top-24 lg:h-[calc(100dvh-8rem)]"
-        />
       </div>
+      <RoutePreview origin={live.origin} destination={live.destination} bleed className="max-lg:order-first lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)]">
+        <CostTicket
+          estimate={estimate}
+          currency={live.currency}
+          title={start && end ? `${start.name} to ${end.name}` : "Your trip"}
+          facts={[days > 0 && plural(days, "day"), people > 0 && plural(people, "traveller"), `${tier} style`].filter(Boolean).join(", ")}
+          people={people}
+        />
+      </RoutePreview>
     </div>
   );
 }

@@ -236,3 +236,29 @@ def test_map_outage_is_not_reported_as_a_typo(client, app):
     # The journal still saves the note, just without a pin.
     e = client.post(f"/api/trips/{trip['id']}/journal", json={"place_name": "Somewhere"})
     assert e.status_code == 201 and e.json()["location"] is None
+
+
+def test_plans_that_blow_the_budget_are_asked_for_again_once(client, fake_llm):
+    register(client)
+    # The fake journey and hotel cost 14,000 and each day 1,500 a head: far beyond 15,000 for two.
+    trip = wait_ready(client, client.post("/api/trips", json=trip_body(budget=15000)).json()["id"])
+    assert trip["status"] == "ready"
+    outlines = [u for n, u in fake_llm.calls if n == "outline"]
+    days = [u for n, u in fake_llm.calls if n == "day_plan"]
+    assert len(outlines) == 2 and "too much of the 15,000 budget" in outlines[1]
+    assert len(days) == 6 and "over today's limit" in days[1]
+    assert "over your budget" in " ".join(trip["itinerary"]["warnings"])  # honest when it still doesn't fit
+
+
+def test_cheaper_stay_leads_when_the_first_is_too_dear():
+    from app.schemas import OutlineDraft, TripRequest
+    from app.services.planner import affordable_stay_first
+
+    stay = {"area": "x", "why": "y"}
+    plan = OutlineDraft.model_validate({
+        "title": "t", "summary": "s", "getting_there": None, "days": [{"day": 1, "theme": "a", "area": "b"}],
+        "lodging": [{"name": "Palace", "est_cost_per_night": 20000, **stay},
+                    {"name": "Inn", "est_cost_per_night": 3000, **stay}],
+        "tips": [], "packing": []})
+    names = [affordable_stay_first(plan, TripRequest(**trip_body(budget=b))).lodging[0].name for b in (30000, 90000)]
+    assert names == ["Inn", "Palace"]

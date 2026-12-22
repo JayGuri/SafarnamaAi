@@ -215,6 +215,244 @@
   color: var(--color-ink);
 }
 
+/* Text over a photo: dark enough at the foot for white text, clear at the top. */
+.photo-shade {
+  background: linear-gradient(to top, rgb(13 27 76 / 0.94), rgb(13 27 76 / 0.72) 28%, rgb(13 27 76 / 0) 68%);
+}
+.photo-shade-wide {
+  background: linear-gradient(to top, rgb(13 27 76 / 0.95), rgb(13 27 76 / 0.7) 35%, rgb(13 27 76 / 0.1) 80%);
+}
+
+.slider {
+  height: 28px;
+  width: 100%;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(#fff, #fff) 0 50% / var(--at) 6px no-repeat, linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4)) 0 50% / 100% 6px no-repeat;
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: var(--color-marigold);
+  transition: transform 150ms;
+}
+.slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: var(--color-marigold);
+}
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+/* ── "How it works": a route that is drawn as you scroll to it ─────────────────────────────── */
+.how {
+  position: relative;
+}
+.how-step {
+  position: relative;
+  padding-left: 64px;
+}
+.how-stop {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-marigold);
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.how-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: -52px;
+  left: 20px;
+  width: 4px;
+  background: var(--color-rani);
+  transform-origin: top;
+}
+@media (min-width: 1024px) {
+  .how-step {
+    padding: 72px 0 0;
+  }
+  .how-step:not(:last-child)::before {
+    top: 16px;
+    right: -32px;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 4px;
+    transform-origin: left;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .how {
+      view-timeline: --how block;
+    }
+    .how-step:not(:last-child)::before {
+      animation: draw-down linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 50%;
+    }
+    @media (min-width: 1024px) {
+      .how-step::before {
+        animation-name: draw-across !important;
+        animation-timeline: --how !important;
+      }
+      .how-step:nth-child(1)::before {
+        animation-range: cover 20% cover 32% !important;
+      }
+      .how-step:nth-child(2)::before {
+        animation-range: cover 32% cover 44% !important;
+      }
+      .how-step:nth-child(3)::before {
+        animation-range: cover 44% cover 56% !important;
+      }
+    }
+  }
+}
+@keyframes draw-down {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes draw-across {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ── The planner's steps, drawn as a route ─────────────────────────────────────────────────── */
+.route {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+.route li {
+  position: relative;
+}
+/* The road to the next stop: dashed ahead, filled in behind you. */
+.route li:not(:last-child)::before,
+.route li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: 100%;
+  height: 4px;
+}
+.route li:not(:last-child)::before {
+  background: radial-gradient(circle, rgb(22 32 74 / 0.4) 2px, transparent 2.4px) 0 0 / 10px 4px repeat-x;
+}
+.route li:not(:last-child)::after {
+  border-radius: 2px;
+  background: var(--color-rani);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 450ms var(--ease-out-expo);
+}
+.route li[data-state="done"]::after {
+  transform: scaleX(1) !important;
+}
+.route button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-right: 8px;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-ink-faint);
+}
+.route [data-state="done"] button {
+  cursor: pointer;
+  color: var(--color-ink-soft);
+}
+.route [data-state="done"] button:hover {
+  color: var(--color-ink);
+}
+.route [data-state="here"] button {
+  color: var(--color-ink);
+}
+.route-stop {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid var(--color-ink-faint);
+  background: var(--color-paper);
+  color: #fff;
+  transition: background-color 250ms, border-color 250ms, box-shadow 250ms;
+}
+.route [data-state="done"] .route-stop {
+  border-color: var(--color-rani);
+  background: var(--color-rani);
+}
+.route [data-state="here"] .route-stop {
+  border-color: var(--color-ink);
+  background: var(--color-marigold);
+  box-shadow: 0 0 0 5px rgb(255 184 28 / 0.35);
+}
+@media (max-width: 639px) {
+  .route-name {
+    white-space: nowrap;
+  }
+  .route [data-state="done"] .route-name,
+  .route [data-state="ahead"] .route-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .route li:last-child button {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .route li:last-child {
+    width: 24px;
+  }
+}
+.step {
+  animation: step-in 320ms var(--ease-out-expo) both;
+}
+.step[data-back] {
+  --from: -28px;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 28px));
+  }
+}
+.pop {
+  animation: pop 260ms var(--ease-out-expo);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -358,4 +596,9 @@
   background: var(--color-ink)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5v14M3 9h15a3 3 0 0 1 3 3v7M3 16h18M7 9v7'/%3E%3C/svg%3E")
     center / 17px no-repeat;
+}
+
+/* The planner's buttons stick to the foot of the screen; keep focused fields clear of them. */
+html:has(.step) {
+  scroll-padding-bottom: 6rem;
 }

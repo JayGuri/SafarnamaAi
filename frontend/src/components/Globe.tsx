@@ -38,6 +38,7 @@ export function Globe({
   onSelect,
   onOpen,
   world = false,
+  coveredBelow = 0,
 }: {
   scene?: GlobeScene;
   label: string;
@@ -47,6 +48,8 @@ export function Globe({
   onOpen?: (stopId: string) => void;
   /** Pins are whole trips around the world: stay far enough out to see the globe. */
   world?: boolean;
+  /** Pixels at the foot hidden behind a panel on wide screens; the route is framed above them. */
+  coveredBelow?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<{ gl: GL; map: MapLibreMap; popup: Popup | null } | null>(null);
@@ -151,7 +154,7 @@ export function Globe({
       live.current.map.setZoom(live.current.map.getZoom() - 2.5);
     }
     framed.current = true;
-    frame(live.current.map, JSON.parse(key) as GlobeScene, world);
+    frame(live.current.map, JSON.parse(key) as GlobeScene, world, coveredBelow);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` also changes when only road shapes arrive
   }, [status, cameraKey]);
 
@@ -179,7 +182,7 @@ export function Globe({
         </div>
       )}
       {status === "ready" && !empty && (
-        <Button size="sm" variant="secondary" className="absolute top-2.5 left-2.5 shadow-lift" onClick={() => live.current && frame(live.current.map, scene, world)}>
+        <Button size="sm" variant="secondary" className="absolute top-2.5 left-2.5 shadow-lift" onClick={() => live.current && frame(live.current.map, scene, world, coveredBelow)}>
           Show all
         </Button>
       )}
@@ -188,14 +191,15 @@ export function Globe({
 }
 
 /** Moves the camera to fit the stops, or the whole route when there are none yet. */
-function frame(map: MapLibreMap, s: GlobeScene, world: boolean) {
+function frame(map: MapLibreMap, s: GlobeScene, world: boolean, coveredBelow = 0) {
+  const covered = coveredBelow && matchMedia("(min-width: 1024px)").matches ? coveredBelow : 0;
   const { origin: o, destination: d } = s;
   const near = [...s.stops, ...s.pins].map((p): [number, number] => [p.lng, p.lat]);
   const all = near.length ? near : o && d ? greatCircle([o.lng, o.lat], [d.lng, d.lat], 16) : [];
   const b = bounds(all);
   const only = d ?? o;
   // MapLibre skips the flight by itself for people who prefer reduced motion.
-  if (b) map.fitBounds(b as LngLatBoundsLike, { padding: { top: 70, bottom: 50, left: 50, right: 60 }, maxZoom: world ? 3 : near.length ? 15 : 6, pitch: near.length && !world ? 40 : 0, bearing: 0, duration: 2600 });
+  if (b) map.fitBounds(b as LngLatBoundsLike, { padding: { top: 70, bottom: 64 + covered, left: 50, right: 60 }, maxZoom: world ? 3 : near.length ? 15 : 6, pitch: near.length && !world ? 40 : 0, bearing: 0, duration: 2600 });
   else if (only) map.flyTo({ center: [only.lng, only.lat], zoom: 3.4, pitch: 0, bearing: 0, duration: 2000 });
 }
 

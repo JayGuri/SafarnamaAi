@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, type Meta, type TripRequest } from "@/lib/api";
+import { ApiError, type BudgetTier, type Meta, type Place, type TripRequest } from "@/lib/api";
 import { addDays, dateRange, isoDate, money, plural, tripDays } from "@/lib/format";
 import { DEFAULT_CURRENCIES, DEFAULT_INTERESTS, DEFAULT_LIMITS, emptyForm, NOTES_MAX, STEPS, stepErrors, toRequest, validatePlan, type Errors, type PlanForm } from "@/lib/validate";
+import { estimateTrip, verdict } from "@/lib/estimate";
 import { CityInput } from "./CityInput";
+import { BudgetCheck, CostBar } from "./TripCost";
 import { Alert, Button, CheckIcon, cx, FieldMessage, Input, Select, Textarea } from "./ui";
 
 const GROUPS = [
@@ -53,12 +55,16 @@ type Props = {
   /** Called on every change, so the page can keep a draft and preview the route. */
   onDraft?: (form: PlanForm, step: number) => void;
   today?: string;
+  /** Both ends of the trip once they're found, to price it. */
+  from?: Place;
+  to?: Place;
 };
 
-export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, initial, initialStep = 0, today = isoDate(new Date()) }: Props) {
+export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, initial, initialStep = 0, today = isoDate(new Date()), from, to }: Props) {
   const limits = meta?.limits ?? DEFAULT_LIMITS;
   const [f, setF] = useState<PlanForm>(() => initial ?? emptyForm());
   const [step, setStep] = useState(initialStep);
+  const [back, setBack] = useState(false); // steps slide the way you are going
   const [fromReview, setFromReview] = useState(false); // an "Edit" link goes back to the review, not through every step
   const [errors, setErrors] = useState<Errors>({});
   const [shownServer, setShownServer] = useState(serverError);
@@ -86,6 +92,7 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
   };
 
   const goTo = (n: number) => {
+    setBack(n < step);
     setStep(n);
     requestAnimationFrame(() => headingRef.current?.focus());
   };
@@ -121,48 +128,25 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
   const days = /^\d{4}-\d{2}-\d{2}$/.test(f.start_date) && f.end_date >= f.start_date ? tripDays(f.start_date, f.end_date) : 0;
   const budget = Number(f.budget.replace(/,/g, ""));
   const people = Number(f.travelers) || 0;
+  const priceOf = (tier: BudgetTier) =>
+    from && to ? estimateTrip({ from, to, days, people, tier, group: f.group_type, pace: f.pace, start: f.start_date, currency: f.currency }) : null;
+  const price = f.budget_tier ? priceOf(f.budget_tier) : null;
+  const cheaper = f.budget_tier && budget > 0 ? TIERS.slice(0, TIERS.findIndex((t) => t.value === f.budget_tier)).findLast((t) => {
+    const e = priceOf(t.value);
+    return e && verdict(budget / people, e) !== "short";
+  }) : undefined;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[13rem_1fr] lg:gap-8">
-      <div className="flex flex-col gap-2 lg:hidden" aria-hidden="true">
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="font-semibold text-ink">
-            Step {step + 1} of {STEPS.length}
-          </span>
-          {step < LAST && <span className="text-ink-faint">Next: {STEPS[step + 1].title}</span>}
-        </div>
-        <div className="flex gap-1.5">
+    <div className="flex flex-col gap-7">
+      <nav aria-label="Planner steps">
+        <ol className="route">
           {STEPS.map((s, i) => (
-            <span key={s.title} className={cx("h-1.5 flex-1 rounded-full transition-colors duration-300", i <= step ? "bg-marigold" : "bg-ink/15")} />
-          ))}
-        </div>
-      </div>
-      <nav aria-label="Planner steps" className="hidden lg:block">
-        <ol className="flex flex-col">
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <button
-                type="button"
-                onClick={() => i < step && goTo(i)}
-                disabled={i > step}
-                aria-current={i === step ? "step" : undefined}
-                className={cx(
-                  "flex w-full items-center gap-3 rounded-md py-2 pr-3 text-left text-sm font-semibold",
-                  i === step ? "text-ink" : i < step ? "cursor-pointer text-ink-soft hover:text-ink" : "text-ink-faint",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    "grid size-8 shrink-0 place-items-center rounded-full border font-display text-base transition-colors duration-300",
-                    i === step && "border-marigold bg-marigold text-ink",
-                    i < step && "border-ink bg-ink text-paper",
-                    i > step && "border-dashed border-ink/40",
-                  )}
-                >
-                  {i < step ? <CheckIcon className="size-4" /> : i + 1}
+            <li key={s.title} data-state={i < step ? "done" : i === step ? "here" : "ahead"}>
+              <button type="button" onClick={() => i < step && goTo(i)} disabled={i > step} aria-current={i === step ? "step" : undefined}>
+                <span aria-hidden="true" className="route-stop">
+                  {i < step && <CheckIcon className="size-3" />}
                 </span>
-                <span>
+                <span className="route-name">
                   {s.title}
                   {i < step && <span className="sr-only"> (done)</span>}
                 </span>
@@ -172,8 +156,9 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
         </ol>
       </nav>
 
-      <form ref={formRef} noValidate onSubmit={next} className="flex max-w-2xl flex-col gap-6">
-        <h2 ref={headingRef} tabIndex={-1} className="text-3xl outline-none">
+      <form ref={formRef} noValidate onSubmit={next} className="flex flex-col gap-6">
+        <div key={step} data-back={back || undefined} className="step flex flex-col gap-6">
+        <h2 ref={headingRef} tabIndex={-1} className="text-3xl outline-none sm:text-4xl">
           <span className="sr-only">
             Step {step + 1} of {STEPS.length}:{" "}
           </span>
@@ -215,6 +200,7 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
               legend="Who's travelling?"
               name="group_type"
               options={GROUPS}
+              art={(v) => <People n={{ solo: 1, couple: 2, family: 3, friends: 4 }[v]} kids={v === "family"} />}
               value={f.group_type}
               error={errors.group_type}
               onChange={(v) => {
@@ -223,25 +209,62 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
                 if (v === "couple") set("travelers", "2");
               }}
             />
-            <Input
-              label="Number of travellers"
-              name="travelers"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={limits.max_travelers}
-              value={f.travelers}
-              onChange={(e) => set("travelers", e.target.value)}
-              error={errors.travelers}
-              hint={`Including you. Up to ${limits.max_travelers}.`}
-              className="max-w-48"
-            />
+            <div className="flex items-end gap-2">
+              <Input
+                label="Number of travellers"
+                name="travelers"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={limits.max_travelers}
+                value={f.travelers}
+                onChange={(e) => set("travelers", e.target.value)}
+                error={errors.travelers}
+                className="w-44"
+              />
+              {([-1, 1] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-label={d < 0 ? "One fewer traveller" : "One more traveller"}
+                  disabled={people + d < 1 || people + d > limits.max_travelers}
+                  onClick={() => set("travelers", String(people + d))}
+                  className={cx("grid size-11 cursor-pointer place-items-center rounded-full border border-ink/50 bg-card text-xl font-bold transition-[transform,border-color] duration-150 hover:border-ink active:scale-90 disabled:cursor-not-allowed disabled:opacity-40", errors.travelers && "mb-7")}
+                >
+                  {d < 0 ? "−" : "+"}
+                </button>
+              ))}
+            </div>
+            <p className="-mt-4 text-sm text-ink-faint">Including you. Up to {limits.max_travelers}.</p>
           </>
         )}
 
         {step === 2 && (
           <>
-            <Choice legend="Travel style" name="budget_tier" options={TIERS} value={f.budget_tier} error={errors.budget_tier} onChange={(v) => set("budget_tier", v)} />
+            <Choice
+              legend="Travel style"
+              name="budget_tier"
+              options={TIERS}
+              value={f.budget_tier}
+              error={errors.budget_tier}
+              onChange={(v) => set("budget_tier", v)}
+              foot={(v) => {
+                const e = priceOf(v);
+                return (
+                  e && (
+                    <span className="mt-auto pt-3">
+                      <span className="block font-display text-xl leading-tight tabular">{money(e.mid, f.currency)}</span>
+                      <span className="text-sm text-ink-soft">per person, usually</span>
+                    </span>
+                  )
+                );
+              }}
+            />
+            <p className="-mt-3 text-sm text-ink-soft">
+              {priceOf("comfort")
+                ? `Typical cost for ${plural(people, "person", "people")} and ${plural(days, "day")}, with the journey, stays, food and sights. A guide, not a quote.`
+                : "Once we've found both places on the map, each style shows what it usually costs per person."}
+            </p>
             <div className="grid gap-5 sm:grid-cols-[1fr_9rem]">
               <Input
                 label="Total budget for the whole group"
@@ -253,7 +276,7 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
                 placeholder="e.g. 40000"
                 hint={
                   budget > 0 && days && people
-                    ? `About ${money(budget / people / days, f.currency)} per person per day, including travel and stays.`
+                    ? `That's ${money(budget / people, f.currency)} per person, or ${money(budget / people / days, f.currency)} a day.`
                     : "Including getting there, stays, food and activities."
                 }
               />
@@ -265,7 +288,18 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
                 ))}
               </Select>
             </div>
-            <Choice legend="Pace" name="pace" options={PACES} value={f.pace} onChange={(v) => set("pace", v)} />
+            {price && people > 0 && (
+              <BudgetCheck
+                perPerson={budget > 0 ? budget / people : 0}
+                people={people}
+                estimate={price}
+                currency={f.currency}
+                style={TIERS.find((t) => t.value === f.budget_tier)!.label}
+                cheaper={cheaper && { label: cheaper.label, pick: () => set("budget_tier", cheaper.value) }}
+                onUse={(total) => set("budget", String(total))}
+              />
+            )}
+            <Choice legend="Pace" name="pace" options={PACES} value={f.pace} onChange={(v) => set("pace", v)} art={(v) => <Ticks n={{ relaxed: 3, balanced: 5, packed: 8 }[v]} />} />
           </>
         )}
 
@@ -282,6 +316,23 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
             }}
           />}
 
+        {step === LAST && price && people > 0 && (
+          <div className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-card p-5">
+            <p>
+              <strong className="font-display text-2xl">{money(price.low, f.currency)} to {money(price.high, f.currency)}</strong> per person is usual for this trip.
+              {verdict(budget / people, price) === "short" && (
+                <span className="mt-1 block font-semibold text-crimson">
+                  You&apos;ve set {money(budget / people, f.currency)} each, so expect a tight plan or one that goes over.{" "}
+                  <button type="button" onClick={() => goTo(2)} className="cursor-pointer underline underline-offset-4">
+                    Change the budget
+                  </button>
+                </span>
+              )}
+            </p>
+            <CostBar estimate={price} currency={f.currency} />
+          </div>
+        )}
+
         {step === LAST && serverError && (
           <Alert title="The plan wasn't started">
             {serverError.message}
@@ -289,7 +340,8 @@ export function PlannerForm({ meta, submitting, serverError, onSubmit, onDraft, 
           </Alert>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-rule pt-5 max-sm:[&>button]:flex-1">
+        </div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-rule bg-paper py-4 max-sm:[&>button]:flex-1 sticky bottom-0 z-10">
           {step > 0 && (
             <Button variant="secondary" onClick={() => goTo(step - 1)}>
               Back
@@ -312,6 +364,8 @@ function Choice<T extends string>({
   value,
   onChange,
   error,
+  art,
+  foot,
 }: {
   legend: string;
   name: string;
@@ -319,27 +373,33 @@ function Choice<T extends string>({
   value: T | "";
   onChange: (v: T) => void;
   error?: string;
+  /** A small drawing above the label. */
+  art?: (v: T) => ReactNode;
+  /** A line under the description, such as the price. */
+  foot?: (v: T) => ReactNode;
 }) {
   const errId = `${name}-error`;
   return (
     <fieldset aria-describedby={error ? errId : undefined} className="flex flex-col gap-2">
       <legend className="mb-2 text-sm font-semibold">{legend}</legend>
-      <div className={cx("grid gap-2", options.length === 4 ? "grid-cols-2" : "sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3")}>
+      <div className={cx("grid gap-2", options.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "sm:grid-cols-3")}>
         {options.map((o) => (
           <label
             key={o.value}
             className={cx(
-              "relative flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-control)] border bg-card p-3 transition-colors duration-150",
+              "relative flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-control)] border bg-card p-3.5 transition-[background-color,border-color,transform] duration-200 active:scale-[0.98]",
               "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-rani",
               value === o.value ? "border-ink bg-marigold-soft shadow-[inset_0_0_0_1px_var(--color-ink)]" : error ? "border-crimson" : "border-ink/50 hover:border-ink/80",
             )}
           >
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
-            <span className="flex items-center justify-between font-semibold">
+            {art && <span className="mb-2 h-7 text-ink">{art(o.value)}</span>}
+            <span className="flex items-center justify-between text-lg leading-tight font-bold">
               {o.label}
-              {value === o.value && <CheckIcon className="size-4 text-rani" />}
+              {value === o.value && <CheckIcon className="pop size-4 text-rani" />}
             </span>
-            <span className="text-sm text-ink-soft">{o.body}</span>
+            <span className="text-sm leading-snug text-ink-soft">{o.body}</span>
+            {foot?.(o.value)}
           </label>
         ))}
       </div>
@@ -495,5 +555,33 @@ function Review({ f, days, onEdit }: { f: PlanForm; days: number; onEdit: (step:
       {row("Interests", f.interests.join(", ") || "—", 3)}
       {row("Requirements", f.notes.trim() ? <span className="whitespace-pre-line">{f.notes.trim()}</span> : "None", 4)}
     </dl>
+  );
+}
+
+function People({ n, kids }: { n: number; kids?: boolean }) {
+  return (
+    <svg viewBox={`0 0 ${n * 15 + 3} 28`} className="h-7" fill="currentColor" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => {
+        const small = kids && i === 1;
+        return (
+          <g key={i} transform={`translate(${i * 15 + 9} ${small ? 9 : 0}) scale(${small ? 0.68 : 1})`} className={i % 2 ? "text-rani" : undefined}>
+            <circle cy="6.5" r="5" />
+            <path d="M-7.5 28v-6a7.5 7.5 0 0 1 15 0v6z" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** A day as a line, with a stop for each thing you'd do. */
+function Ticks({ n }: { n: number }) {
+  return (
+    <svg viewBox="0 0 100 28" className="h-7 w-full max-w-28" aria-hidden="true">
+      <path d="M4 14h92" stroke="var(--color-rule)" strokeWidth="3" strokeLinecap="round" />
+      {Array.from({ length: n }, (_, i) => (
+        <circle key={i} cx={6 + (88 * i) / (n - 1)} cy="14" r="5" fill="var(--color-lagoon)" />
+      ))}
+    </svg>
   );
 }

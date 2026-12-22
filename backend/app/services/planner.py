@@ -97,6 +97,26 @@ def build_items(day_no: int, drafts: list[ItemDraft], used: list[str] = (), stay
     return items
 
 
+FIXED_LIMIT = 0.75  # ask again when the journey and stays alone take more of the budget than this
+
+
+def fixed_cost(plan: OutlineDraft, req: TripRequest) -> float:
+    """The journey and the first stay, for the whole group."""
+    stay = plan.lodging[0].est_cost_per_night * req.nights if plan.lodging else 0
+    return stay + (plan.getting_there.est_cost_per_person * req.travelers if plan.getting_there else 0)
+
+
+def day_cost(day: DayDraft) -> float:
+    return sum(i.est_cost_per_person for i in day.items)
+
+
+def affordable_stay_first(plan: OutlineDraft, req: TripRequest) -> OutlineDraft:
+    """The first stay is the one the budget counts, so when it's too dear lead with the cheapest."""
+    if len(plan.lodging) < 2 or fixed_cost(plan, req) <= req.budget * prompts.FIXED_SHARE:
+        return plan
+    return plan.model_copy(update={"lodging": sorted(plan.lodging, key=lambda x: x.est_cost_per_night)})
+
+
 def compute_budget(req: TripRequest, days: list[Day], lodging: list[Lodging],
                    getting_there: GettingThere | None) -> BudgetSummary:
     n = req.travelers
@@ -257,16 +277,16 @@ class Planner:
                          "on the AI's own knowledge — verify details.")
 
         await self._progress(trip_id, "outlining", "Sketching the shape of your trip")
-        plan = normalise_outline(
-            await self.llm.json(prompts.SYSTEM, prompts.outline(req, dest.country, guide_text,
-                                                                 weather), OutlineDraft, "outline"),
-            req)
-
-        lodging_cost = plan.lodging[0].est_cost_per_night * req.nights if plan.lodging else 0
-        travel_cost = (plan.getting_there.est_cost_per_person * req.travelers
-                       if plan.getting_there else 0)
-        daily_spend = max(req.budget - lodging_cost - travel_cost, req.budget * 0.2) / (
-            req.days * req.travelers)
+        prompt = prompts.outline(req, dest.country, guide_text, weather)
+        plan = affordable_stay_first(await self.llm.json(prompts.SYSTEM, prompt, OutlineDraft, "outline"), req)
+        if (fixed := fixed_cost(plan, req)) > req.budget * FIXED_LIMIT:
+            log.info("outline spends %.0f of %.0f before any day is planned; asking again", fixed, req.budget)
+            again = affordable_stay_first(await self.llm.json(
+                prompts.SYSTEM, prompt + prompts.cheaper_outline(req, fixed), OutlineDraft, "outline"), req)
+            plan = min(plan, again, key=lambda p: fixed_cost(p, req))
+        plan = normalise_outline(plan, req)
+        left = req.budget - fixed_cost(plan, req)
+        daily_spend = max(left, req.budget * 0.2) / (req.days * req.travelers)
 
         total, done = req.days, 0
         await self._progress(trip_id, "planning_days", f"Planning day 1 of {total}", 0, total)
@@ -285,10 +305,16 @@ class Planner:
                 # only clashes with earlier days are worth another call; same-day doubles are just dropped
                 dupes = [d for d in repeated_items(draft.items, used, stays)
                          if any(same_place(d.place_name, u) for u in used)]
-                if dupes:  # one more try with the clash spelled out; leftovers are dropped later
-                    log.info("day %d repeated %s; asking again", n, [d.place_name for d in dupes])
-                    draft = await self.llm.json(prompts.SYSTEM, prompt + prompts.no_repeats(dupes), DayDraft,
-                                                "day_plan")
+                cost = day_cost(draft)
+                over = cost > daily_spend * 1.25
+                if dupes or over:  # one more try with the problem spelled out; leftover repeats are dropped later
+                    log.info("day %d: repeats %s, cost %.0f of %.0f; asking again", n,
+                             [d.place_name for d in dupes], cost, daily_spend)
+                    fix = (prompts.no_repeats(dupes) if dupes else "") + (
+                        prompts.cheaper_day(cost, daily_spend, req.currency) if over else "")
+                    again = await self.llm.json(prompts.SYSTEM, prompt + fix, DayDraft, "day_plan")
+                    if dupes or day_cost(again) < cost:
+                        draft = again
                 for i in draft.items:
                     if (i.category not in ("transport", "rest") and not repeated_items([i], used, stays)
                             and not any(same_place(i.place_name, s) for s in stays)):

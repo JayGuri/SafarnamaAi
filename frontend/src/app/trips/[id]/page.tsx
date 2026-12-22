@@ -101,42 +101,47 @@ function TripHeading({
   const it = trip.itinerary;
   const cover = it?.cover;
   const stops = it?.days.reduce((n, d) => n + d.items.length, 0) ?? 0;
+  const gap = it ? Math.round(it.budget.estimated_total - it.budget.total_budget) : 0;
   const facts = [
     dateRange(trip.start_date, trip.end_date),
     it && plural(it.days.length, "day"),
     plural(trip.travelers, "traveller"),
     stops > 0 && plural(stops, "stop"),
-    it && `about ${money(it.budget.estimated_total, it.budget.currency)} in all`,
+    it && `about ${money(it.budget.per_person, it.budget.currency)} each`,
   ].filter(Boolean);
   return (
     <header className="overflow-hidden rounded-[var(--radius-card)] bg-card">
-      <div className={cx("on-night grid bg-night text-white", cover && "md:grid-cols-[1.15fr_1fr]")}>
-        <div className="flex flex-col justify-end gap-2 p-5 sm:p-8">
-          <Link href="/trips" className="no-print mb-auto w-fit pb-6 font-semibold text-white/85 underline-offset-4 hover:text-white hover:underline">
-            My trips
-          </Link>
-          <h1 className="text-4xl sm:text-5xl">{trip.title}</h1>
-          <p className="text-lg text-white/90">
-            {trip.origin} to {trip.destination}
-          </p>
-        </div>
+      <div className={cx("on-night relative isolate flex flex-col justify-end gap-2 bg-night p-5 text-white sm:p-8", cover && "min-h-72 md:min-h-96")}>
         {cover && (
-          <figure className="relative h-52 md:h-72">
+          <>
             {/* eslint-disable-next-line @next/next/no-img-element -- remote Wikipedia photo of the destination */}
-            <img crossOrigin="anonymous" src={cover.url} alt={trip.destination} className="absolute inset-0 size-full object-cover" />
-            <figcaption className="no-print absolute right-2 bottom-2">
-              <a href={cover.page_url} target="_blank" rel="noopener noreferrer" className="rounded bg-night/80 px-2 py-0.5 text-xs text-white hover:underline">
-                Photo: Wikipedia<span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </figcaption>
-          </figure>
+            <img crossOrigin="anonymous" src={cover.url} alt={trip.destination} className="absolute inset-0 -z-20 size-full object-cover" />
+            <span aria-hidden="true" className="photo-shade-wide absolute inset-0 -z-10" />
+            <a href={cover.page_url} target="_blank" rel="noopener noreferrer" className="no-print absolute top-3 right-3 rounded bg-night/80 px-2 py-0.5 text-xs text-white hover:underline">
+              Photo: Wikipedia<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </>
         )}
+        <Link href="/trips" className="no-print mb-auto w-fit rounded-full bg-night/80 px-3.5 py-1 font-semibold underline-offset-4 hover:underline">
+          My trips
+        </Link>
+        <h1 className="mt-10 max-w-4xl text-4xl sm:text-6xl">{trip.title}</h1>
+        <p className="text-xl">
+          {trip.origin} to {trip.destination}
+        </p>
       </div>
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <ul className="flex flex-wrap gap-x-6 gap-y-1 font-semibold" aria-label="Trip at a glance">
           {facts.map((f, i) => (
             <li key={i}>{f}</li>
           ))}
+          {it && gap !== 0 && (
+            <li>
+              <Badge tone={gap > 0 ? "danger" : "success"}>
+                {money(Math.abs(gap), it.budget.currency)} {gap > 0 ? "over" : "under"} budget
+              </Badge>
+            </li>
+          )}
         </ul>
         {children}
       </div>
@@ -231,6 +236,7 @@ function Generating({ trip }: { trip: TripOut }) {
           <RoutePreview
             origin={trip.origin}
             destination={trip.destination}
+            className="lg:h-[28rem]"
           />
           <p className="text-ink-soft">
             This usually takes a minute or two. You can leave this page: the

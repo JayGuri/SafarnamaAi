@@ -22,6 +22,8 @@ anything by asking.
 ## What you can do
 
 - **Start from the globe.** Turn the Earth, choose a marker or type any city. Day and night follow the real sun.
+- **See the cost before you plan.** Each travel style shows a typical price per person, and a budget that looks too small is
+  flagged straight away, not after the plan is made.
 - **Get a plan you can check.** Each stop has a time, a cost, a tip and directions from the one before. Places that
   can't be found on the map are marked, not pinned somewhere wrong.
 - **Follow it on the map.** Every day has its own colour and runs along real streets. Choose a stop and the map goes there.

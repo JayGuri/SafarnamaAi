@@ -110,3 +110,13 @@ Firefox (Playwright build): the home globe and a guide's map both draw correctly
 too, but shows headings in a thin weight; whether real Safari does the same is unknown.
 
 Not tested: a plan from the live AI provider after this change, Safari on a Mac or iPhone, and real phones.
+
+## 2026-12-23: cost estimates and budget limits
+
+| Check | Result |
+|---|---|
+| Backend tests, SQLite | 93 passed; ruff clean |
+| Frontend tests, types, lint, build | 26 passed; all clean |
+| Browser, 1366 px and 390 px, canned API | Planner, short-budget warning, home estimates and plan-in-progress page checked by eye |
+
+Not tested: a live AI plan with the new budget limits, Safari, and real phones.

@@ -129,3 +129,13 @@ A full review listed 41 findings; the plan is in `docs/superpowers/plans/2026-12
 - **Safety:** sign-up throttle, a daily AI cap across all accounts, limits on trips, photos and concurrent plans, and a content security policy.
 - **AI:** `temperature` is no longer sent to Anthropic models, since newer ones may reject it. The journey there and back is no longer
   listed as a day's item, so it can't be counted twice.
+
+## 2026-12-23 — Costs up front, plans that respect the budget, bolder pages
+
+- **Cost while you plan:** each travel style shows a typical price per person, updated as the places, dates and group change.
+  A budget that looks too small is flagged before planning, with one button to use a realistic amount. The same estimate is on the home page.
+  - The maths is in `frontend/src/lib/estimate.ts`: price level by country, distance for the journey, fixed exchange rates. Typical prices, not quotes.
+- **Plans near the budget:** the AI is told the journey and stays may use 65% of the budget and gets a spending limit for each day.
+  An outline or day that goes well over is asked for again once, so a plan can still end up over; the trip page then says by how much.
+- **Pages:** the planner sits beside a full-height map with a running cost; new home page sections; full-width photo on trips.
+- **Lookups:** a built-in GeoNames city list and fallback map services, so one refusing service no longer stops a plan.
