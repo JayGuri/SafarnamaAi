@@ -200,9 +200,7 @@ def test_refinement_the_ai_answered_badly_still_counts(client, app, ready_trip, 
     from app.services.llm import LLMError
 
     async def unusable(*_):
-        exc = LLMError("did not match the schema")
-        exc.used = True
-        raise exc
+        raise LLMError("did not match the schema", used=True)
 
     app.state.settings.refinements_per_day = 1
     url = f"/api/trips/{ready_trip['id']}/messages"

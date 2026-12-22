@@ -31,14 +31,16 @@ T = TypeVar("T", bound=BaseModel)
 class LLMError(Exception):
     """The provider could not produce a valid answer."""
 
-    used = False  # True once a provider has answered: that answer was paid for, even if unusable
+    def __init__(self, msg: str, used: bool = False):
+        super().__init__(msg)
+        self.used = used  # a provider has answered: that was paid for, even if the answer is unusable
 
 
 class LLMQuotaError(LLMError):
     """The provider refused for rate limit or daily quota (HTTP 429)."""
 
-    def __init__(self, msg: str, daily: bool = False, wait: float | None = None):
-        super().__init__(msg)
+    def __init__(self, msg: str, daily: bool = False, wait: float | None = None, used: bool = False):
+        super().__init__(msg, used)
         self.daily, self.wait = daily, wait
 
 
@@ -112,9 +114,7 @@ class LLM:
                 )
                 prompt = (f"{user}\n\nYour previous answer was invalid: {errors}. "
                           "Return a corrected, complete answer that matches the schema.")
-        exc = LLMError(f"{name}: output did not match the schema")
-        exc.used = True
-        raise exc
+        raise LLMError(f"{name}: output did not match the schema", used=True)
 
     def _providers(self) -> list[dict]:
         """The primary provider, then any free OpenAI-compatible fallbacks (LLM_FALLBACKS)."""
@@ -147,15 +147,15 @@ class LLM:
             log.info("llm: rate-limited; waiting %.0fs before round %d", wait, round_ + 2)
             await asyncio.sleep(wait)
         # Out of quota anywhere is what the user can act on (wait), so it wins the message.
-        error = LLMQuotaError("; ".join(failures), daily=not waits) if quota else LLMError("; ".join(failures))
-        error.used = used
-        raise error
+        if quota:
+            raise LLMQuotaError("; ".join(failures), daily=not waits, used=used)
+        raise LLMError("; ".join(failures), used=used)
 
     async def _call_one(self, p: dict, system, user, schema, name, retry: bool) -> dict:
         """One provider. With `retry`, transient failures are retried with backoff; without it
         (a backup is waiting) the first failure is raised at once."""
         started, label = time.monotonic(), f"{p['kind']}:{p['model']}"
-        tries = 3 if retry else 1
+        tries, used = 3 if retry else 1, False
         for attempt in range(tries):
             try:
                 if p["kind"] == "anthropic":
@@ -166,6 +166,7 @@ class LLM:
                 return out
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
+                used = used or "failed_generation" in exc.response.text  # Groq: answered, but malformed
                 daily = status == 429 and _is_daily(exc.response)
                 if status in (429, 500, 502, 503, 504, 529) and not daily and attempt < tries - 1:
                     await asyncio.sleep(min(_retry_after(exc.response) or 10 * (attempt + 1), 60))
@@ -174,19 +175,18 @@ class LLM:
                 log.warning("llm %s %s http %s: %s", label, name, status, detail)
                 if status == 429:
                     raise LLMQuotaError("daily quota reached" if daily else "rate limit reached",
-                                        daily=daily, wait=_retry_after(exc.response)) from exc
-                raise LLMError(f"HTTP {status} {detail}") from exc
+                                        daily=daily, wait=_retry_after(exc.response), used=used) from exc
+                raise LLMError(f"HTTP {status} {detail}", used=used) from exc
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 if attempt < tries - 1:
                     await asyncio.sleep(2 * (attempt + 1))
                     continue
-                raise LLMError(f"provider unreachable: {type(exc).__name__}") from exc
+                raise LLMError(f"provider unreachable: {type(exc).__name__}", used=used) from exc
             except (ValueError, KeyError, IndexError, TypeError) as exc:
+                used = True
                 if attempt < tries - 1:
                     continue
-                error = LLMError(f"unparseable provider response: {exc}")
-                error.used = True
-                raise error from exc
+                raise LLMError(f"unparseable provider response: {exc}", used=used) from exc
         raise LLMError("provider failed")  # pragma: no cover
 
     async def _anthropic(self, p, system, user, schema, name):

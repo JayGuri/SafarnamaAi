@@ -270,3 +270,22 @@ async def test_llm_uses_the_providers_retry_hint_and_skips_waiting_on_daily_limi
         with pytest.raises(LLMQuotaError) as err:
             await llm.json("sys", "user", DayDraft, "day_plan")
     assert err.value.daily and waits == []  # waiting a minute can't fix a daily limit
+
+
+@respx.mock
+@pytest.mark.parametrize(("replies", "used"), [
+    ([httpx.Response(200, json={"choices": [{"message": {"content": "sorry"}}]})] + [httpx.Response(503)] * 2, True),
+    ([httpx.Response(400, json={"error": {"code": "json_validate_failed", "failed_generation": "{"}})] * 2, True),
+    ([httpx.Response(503)] * 3, False),
+])
+async def test_llm_errors_say_whether_a_provider_answered(monkeypatch, replies, used):
+    """Decides refunds: an answer was paid for even if it was unusable and the retry then failed."""
+    async def no_sleep(s):
+        pass
+    monkeypatch.setattr("app.services.llm.asyncio.sleep", no_sleep)
+    respx.post("https://groq/v1/chat/completions").mock(side_effect=replies)
+    async with httpx.AsyncClient() as http:
+        llm = LLM(Settings(llm_provider="openai", llm_base_url="https://groq/v1", **S), http)
+        with pytest.raises(LLMError) as err:
+            await llm.json("sys", "user", DayDraft, "day_plan")
+    assert err.value.used is used
