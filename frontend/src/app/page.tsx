@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { ViewTransition, type CSSProperties, type ReactNode } from "react";
+import { StopTour } from "@/components/GuideMaps";
 import { HomeCost } from "@/components/HomeCost";
 import { HomeHero } from "@/components/HomeHero";
 import { ButtonLink, CheckIcon, cx } from "@/components/ui";
@@ -68,6 +69,7 @@ export default function Home() {
   const monthName = new Intl.DateTimeFormat("en", { month: "long" }).format(new Date());
   const picks = DESTINATIONS.filter((d) => d.months.includes(month)).slice(0, 5);
   const journal = DESTINATIONS.find((d) => d.slug === "varanasi") ?? DESTINATIONS[0];
+  const demo = DESTINATIONS.find((d) => d.slug === "jaipur") ?? DESTINATIONS[0];
   const featured = process.env.NEXT_PUBLIC_FEATURED_SHARE_ID;
   return (
     <>
@@ -89,13 +91,17 @@ export default function Home() {
             return (
               <li key={d.slug} className={cx(i === 0 && "sm:col-span-2 lg:row-span-2")}>
                 <Link href={`/destinations/${d.slug}`} className={cx("group relative isolate flex h-full min-h-64 flex-col justify-end overflow-hidden rounded-[var(--radius-card)] bg-night text-white", i === 0 && "min-h-96")}>
-                  <Image
-                    src={photo.src}
-                    alt={photo.alt}
-                    fill
-                    sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"}
-                    className="-z-20 object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.05]"
-                  />
+                  <ViewTransition name={`photo-${d.slug}`} share="morph" default="none">
+                    <span className="absolute inset-0 -z-20 overflow-hidden rounded-[var(--radius-card)]">
+                      <Image
+                        src={photo.src}
+                        alt={photo.alt}
+                        fill
+                        sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"}
+                        className="object-cover transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:scale-[1.05]"
+                      />
+                    </span>
+                  </ViewTransition>
                   <span aria-hidden="true" className="photo-shade absolute inset-0 -z-10" />
                   <span className={cx("flex flex-col gap-1 p-4", i === 0 && "sm:p-7")}>
                     <span className={cx("font-display", i === 0 ? "text-5xl sm:text-6xl" : "text-2xl")}>{d.name}</span>
@@ -110,15 +116,14 @@ export default function Home() {
 
       <HomeCost />
 
-      <section aria-labelledby="see" className="bg-card">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-20 sm:px-6 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]">
-          <div className="flex flex-col items-start gap-4">
-            <h2 id="see" className="text-4xl sm:text-5xl">
-              The plan and the map move together
-            </h2>
+      <section aria-labelledby="see" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28">
+        <div className="mb-10 flex flex-wrap items-end justify-between gap-x-12 gap-y-4">
+          <h2 id="see" className="max-w-2xl text-4xl sm:text-6xl">
+            The plan and the map move together
+          </h2>
+          <div className="flex max-w-md flex-col items-start gap-4">
             <p className="text-lg text-ink-soft">
-              Every day has its own colour and follows real streets. Choose a stop and the map flies to it; choose a marker and the plan scrolls to
-              that hour, with the photo, the cost and a tip.
+              Choose a stop and the map flies there. Choose a marker and the plan follows. Your own trip works the same way, with times, costs and photos.
             </p>
             {featured && (
               <ButtonLink href={`/s/${encodeURIComponent(featured)}`} variant="accent">
@@ -126,27 +131,8 @@ export default function Home() {
               </ButtonLink>
             )}
           </div>
-          <figure className="flex flex-col gap-2">
-          <Image
-            src="/images/trip.webp"
-            alt="A finished three-day Jaipur plan: photo cards for each stop on the left, and the day's route on a street map on the right"
-            width={1600}
-            height={1000}
-            sizes="(min-width: 1024px) 60vw, 100vw"
-            className="rounded-[var(--radius-card)] border border-rule shadow-lift"
-          />
-          <figcaption className="text-sm text-ink-soft">
-            City Palace photo by{" "}
-            <a className="underline underline-offset-4" href="https://commons.wikimedia.org/wiki/File:Chandra_Mahal,_City_Palace,_Jaipur,_20191218_0951_9043.jpg">
-              Jakub Hałun
-            </a>
-            ,{" "}
-            <a className="underline underline-offset-4" href="https://creativecommons.org/licenses/by-sa/4.0">
-              CC BY-SA 4.0
-            </a>
-          </figcaption>
-          </figure>
         </div>
+        <StopTour stops={demo.stops} name={demo.name} />
       </section>
 
       <section aria-labelledby="how" className="on-night overflow-hidden bg-night text-white">
@@ -160,7 +146,7 @@ export default function Home() {
                 <span aria-hidden="true" className="how-stop">{i + 1}</span>
                 <h3 className="text-2xl">{title}</h3>
                 <p className="mt-2 text-white/85">{body}</p>
-                <div className="mt-5">{example}</div>
+                <div className="how-example mt-5">{example}</div>
               </li>
             ))}
           </ol>
@@ -174,8 +160,8 @@ export default function Home() {
         <div className="mt-12 grid gap-4 lg:grid-cols-6">
           <Tile className="bg-marigold lg:col-span-4" title="Change it by asking" body="Only the days that need it change, and you can bring back any version.">
             <div className="flex flex-col gap-2">
-              <p className="self-end rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Slower morning on day 2, and find us a vegetarian dinner</p>
-              <p className="self-start rounded-2xl rounded-bl-sm bg-white px-4 py-2.5">Day 2 now starts at ten, with dinner at a vegetarian place near your hotel.</p>
+              <p className="arrive self-end rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Slower morning on day 2, and find us a vegetarian dinner</p>
+              <p className="arrive arrive-late self-start rounded-2xl rounded-bl-sm bg-white px-4 py-2.5">Day 2 now starts at ten, with dinner at a vegetarian place near your hotel.</p>
             </div>
           </Tile>
           <Tile className="bg-lagoon text-white lg:col-span-2" title="Send one link" body="Friends open the plan and its map without an account.">
@@ -187,7 +173,9 @@ export default function Home() {
           <Tile className="bg-leaf text-white lg:col-span-2" title="Find company" body="Publish the plan with a seat count and a price each, or join a trip someone else is running.">
             <p className="flex gap-1.5" role="img" aria-label="Example: four of six seats taken">
               {[1, 1, 1, 1, 0, 0].map((on, i) => (
-                <span key={i} className={cx("size-8 rounded-full border-2 border-white", on === 1 && "bg-white")} />
+                <span key={i} className="size-8 rounded-full border-2 border-white p-0.5">
+                  {on === 1 && <span className="seat block size-full rounded-full bg-white" style={{ "--i": i } as CSSProperties} />}
+                </span>
               ))}
             </p>
           </Tile>

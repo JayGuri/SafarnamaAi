@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { ViewTransition } from "react";
 import { GuidesEarth } from "@/components/GuideMaps";
 import { DESTINATIONS, photoOf } from "@/lib/destinations";
 import { SITE_URL } from "@/lib/site";
@@ -36,7 +37,8 @@ export default function Destinations() {
           return (
             <li key={d.slug} className={i < 2 ? "lg:col-span-3" : "lg:col-span-2"}>
               <Link href={`/destinations/${d.slug}`} className="group flex flex-col gap-3">
-                <span className="relative block aspect-[3/2] overflow-hidden rounded-[var(--radius-card)]">
+                <ViewTransition name={`photo-${d.slug}`} share="morph" default="none">
+<span className="relative block aspect-[3/2] overflow-hidden rounded-[var(--radius-card)]">
                   <Image
                     src={photo.src}
                     alt={photo.alt}
@@ -46,6 +48,7 @@ export default function Destinations() {
                     className="object-cover transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:scale-[1.03]"
                   />
                 </span>
+</ViewTransition>
                 <span>
                   <span className="font-display block text-2xl underline-offset-4 group-hover:underline">{d.name}</span>
                   <span className="text-ink-soft">{d.line}</span>

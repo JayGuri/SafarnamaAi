@@ -45,6 +45,7 @@ export function HomeHero() {
             setTo(c ? `${c.name}, ${c.country}` : id);
           }}
           className="-mx-4 aspect-square max-h-[30rem] sm:-mx-6 lg:absolute! lg:inset-y-0 lg:right-[-14%] lg:left-[24%] lg:mx-0 lg:aspect-auto lg:max-h-none"
+          pauseClassName="right-4 bottom-2 lg:right-[18%] lg:bottom-14"
         />
         <form
           className="z-10 flex flex-col gap-4 rounded-[var(--radius-card)] bg-card p-4 text-ink sm:p-5 lg:max-w-[31rem]"

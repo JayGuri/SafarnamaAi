@@ -43,6 +43,7 @@ export function Header() {
 
   return (
     <header
+      style={{ viewTransitionName: "site-header" }}
       className={cx(
         "no-print sticky top-0 z-40 border-b transition-colors duration-200",
         path === "/" && "-mb-[calc(4rem+1px)]",
@@ -91,7 +92,7 @@ export function Header() {
           </button>
         </div>
       </div>
-      <nav id="mobile-nav" aria-label="Main" hidden={!menuOpen} className="border-t border-rule bg-card px-4 pt-2 pb-4 md:hidden">
+      <nav id="mobile-nav" aria-label="Main" hidden={!menuOpen} className="menu-in border-t border-rule bg-card px-4 pt-2 pb-4 md:hidden">
         <ul className="flex flex-col">
           {links.map((n) => (
             <li key={n.href}>

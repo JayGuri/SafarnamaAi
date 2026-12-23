@@ -139,3 +139,10 @@ A full review listed 41 findings; the plan is in `docs/superpowers/plans/2026-12
   An outline or day that goes well over is asked for again once, so a plan can still end up over; the trip page then says by how much.
 - **Pages:** the planner sits beside a full-height map with a running cost; new home page sections; full-width photo on trips.
 - **Lookups:** a built-in GeoNames city list and fallback map services, so one refusing service no longer stops a plan.
+
+## 2026-12-23 — Motion
+
+- **Globe:** turns all the time (one turn in two minutes), including under the pointer; it only holds still over a marker, and sways when a
+  route is shown. It has a pause button, and starts paused for people who ask their device for less motion.
+- **Home page:** a live street map that walks through a day in Jaipur replaces the screenshot; examples arrive as the drawn route reaches them.
+- **Between pages:** a guide's photo grows from its card into the page (React `ViewTransition`; other browsers just change page).

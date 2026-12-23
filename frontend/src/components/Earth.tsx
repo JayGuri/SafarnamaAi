@@ -1,17 +1,24 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createEarth, project, subsolar, turn, type LngLat, type View } from "@/lib/earth";
 import { greatCircle } from "@/lib/geo";
 import { cx } from "./ui";
 
 export type EarthPlace = LngLat & { id: string; name: string };
 
+/** Idle turn in degrees a second: one full turn in two minutes. */
+const SPIN = 3;
+/** With a place chosen the globe rocks this many degrees either side of it, so the route never turns out of sight. */
+const SWAY = 7;
+/** Fixed pseudo-random stars: x and y from 0 to 1, then size. */
+const STARS = Array.from({ length: 170 }, (_, i) => [(i * 0.61803) % 1, (i * 0.75488 + 0.13) % 1, 0.5 + ((i * 0.3719) % 1) ** 3 * 1.3]);
+
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * The live Earth. It turns slowly on its own, follows a drag, and flies to `selected`, drawing a flight arc when
- * there is an `origin`. Each place is a real button, so everything works by keyboard and screen reader too.
+ * The live Earth. It keeps turning slowly, follows a drag, and flies to `selected`, drawing a flight arc when
+ * there is an `origin`. It holds still under a marker someone is about to press, and has a pause button. Each place is a real button, so everything works by keyboard and screen reader too.
  * It draws only while on screen, and only while something moves.
  */
 export function Earth({
@@ -21,6 +28,7 @@ export function Earth({
   onSelect,
   start = { lng: 78, lat: 18, zoom: 1 },
   className,
+  pauseClassName = "right-3 bottom-3",
 }: {
   places: EarthPlace[];
   selected?: EarthPlace | null;
@@ -28,32 +36,38 @@ export function Earth({
   onSelect?: (id: string) => void;
   start?: View;
   className?: string;
+  pauseClassName?: string;
 }) {
+  const calm = useSyncExternalStore(() => () => {}, reduced, () => false);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const paused = choice ?? calm;
   const box = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const pins = useRef(new Map<string, HTMLButtonElement>());
-  const props = useRef({ places, selected, origin });
+  const props = useRef({ places, selected, origin, paused });
   const wake = useRef<() => void>(() => {});
   const startRef = useRef(start);
 
   useEffect(() => {
     const changed = props.current.selected?.id !== selected?.id || props.current.origin?.id !== origin?.id;
-    props.current = { places, selected, origin };
+    props.current = { places, selected, origin, paused };
     if (changed) box.current?.dispatchEvent(new Event("retarget"));
     wake.current();
-  }, [places, selected, origin]);
+  }, [places, selected, origin, paused]);
 
   useEffect(() => {
     const el = box.current!;
     const ink = inkRef.current!.getContext("2d")!;
     const still = reduced();
     const view: View = { ...startRef.current };
+    const home = startRef.current;
+    if (!still && !props.current.selected) Object.assign(view, { lng: home.lng - 80, zoom: home.zoom * 0.8 }); // turns into place on arrival
     let target: View | null = null;
+    let sway: { lng: number; phase: number } | null = null;
     let arcStart = 0;
     let velocity = 0;
     let drag: { x: number; y: number; moved: boolean } | null = null;
-    let idleFrom = 0;
     let visible = false;
     let raf = 0;
     let last = 0;
@@ -73,7 +87,8 @@ export function Earth({
     const retarget = () => {
       const { selected: s, origin: o } = props.current;
       if (!s) {
-        target = null;
+        target = { lng: view.lng, lat: home.lat, zoom: home.zoom };
+        kick();
         return;
       }
       // Frame the whole route: aim between the two ends, and stay further out the longer the flight is.
@@ -82,6 +97,7 @@ export function Earth({
       target = { lng: mid[0], lat: Math.max(-55, Math.min(60, mid[1] - 4)), zoom: o ? Math.max(1, 1.45 - span * 0.5) : 1.25 };
       arcStart = performance.now();
       velocity = 0;
+      sway = null;
       if (still) {
         Object.assign(view, target);
         target = null;
@@ -103,23 +119,30 @@ export function Earth({
         view.lng += dLng * k;
         view.lat += dLat * k;
         view.zoom += dZoom * k;
-        moving = Math.abs(dLng) + Math.abs(dLat) + Math.abs(dZoom) * 20 > 0.02;
-        if (!moving) target = null;
-      } else if (!drag && !still) {
-        if (Math.abs(velocity) > 0.5) {
+        moving = true;
+        if (Math.abs(dLng) + Math.abs(dLat) + Math.abs(dZoom) * 20 < (props.current.selected ? 0.02 : 1.2)) {
+          target = null;
+          velocity = dLng * 3.2; // hand over at the speed it arrived with
+        }
+      } else if (!drag) {
+        const { selected: s, paused: stop } = props.current;
+        const turning = !stop && !el.querySelector(".earth-pin:hover, .earth-pin:focus-visible");
+        // A flick of the globe settles into the idle turn rather than stopping dead.
+        velocity += ((turning && !s ? SPIN : 0) - velocity) * (1 - Math.exp(-dt * 1.8));
+        if (s && Math.abs(velocity) < 0.3) {
+          sway ??= { lng: view.lng, phase: 0 };
+          if (turning) sway.phase += (dt * 2 * Math.PI) / 40;
+          view.lng = sway.lng + SWAY * Math.sin(sway.phase);
+          moving = turning;
+        } else {
           view.lng += velocity * dt;
-          velocity *= Math.exp(-dt * 2.4);
-          moving = true;
-        } else if (!props.current.selected && now > idleFrom && !el.matches(":hover, :focus-within")) {
-          view.lng += dt * 1.6; // slow idle turn, west to east
-          moving = true;
+          moving = turning || Math.abs(velocity) > 0.05;
         }
       }
       const arcMs = still ? Infinity : now - arcStart;
       if (props.current.selected && props.current.origin && !still) moving = true; // the plane keeps flying
       paint(arcMs);
       if ((moving || drag) && visible) raf = requestAnimationFrame(frame);
-      else if (!still && !props.current.selected && now <= idleFrom) setTimeout(kick, idleFrom - now + 20);
     }
 
     function paint(arcMs: number) {
@@ -138,6 +161,19 @@ export function Earth({
       ink.setTransform(dpr, 0, 0, dpr, 0, 0);
       ink.clearRect(0, 0, width, height);
       const { places: ps, selected: s, origin: o } = props.current;
+
+      // Stars drift against the turn, which is what makes the globe look near and the sky look far.
+      ink.fillStyle = "#fff";
+      for (const [u, v, size] of STARS) {
+        const x = ((((u + view.lng / 360) % 1) + 1) % 1) * width;
+        const y = v * height;
+        if (Math.hypot(x - cx, y - cy) < R * 1.04) continue;
+        ink.globalAlpha = Math.min(1, x / (width * 0.12), (width - x) / (width * 0.12)) * (0.25 + size * 0.3);
+        ink.beginPath();
+        ink.arc(x, y, size, 0, 7);
+        ink.fill();
+      }
+      ink.globalAlpha = 1;
 
       if (s && o && s.id !== o.id) {
         const pts = greatCircle([o.lng, o.lat], [s.lng, s.lat], 72);
@@ -223,6 +259,7 @@ export function Earth({
       if (!visible) return;
       // Set up on first sight, after the page has painted, so the globe never delays the text.
       earth ??= createEarth(glRef.current!, el.clientWidth > 700, () => {
+        if (!el.dataset.ready && !still && !props.current.selected) target = { ...home };
         el.dataset.ready = "true";
         kick();
       });
@@ -247,6 +284,7 @@ export function Earth({
       view.lat = Math.max(-60, Math.min(70, view.lat + dy * deg));
       velocity = velocity * 0.6 - dx * deg * 60 * 0.4;
       target = null;
+      sway = null;
       drag = { x: e.clientX, y: e.clientY, moved: true };
       kick();
     };
@@ -254,9 +292,9 @@ export function Earth({
       if (!drag) return;
       if (still) velocity = 0;
       drag = null;
-      idleFrom = performance.now() + 2500;
       kick();
     };
+    el.addEventListener("pointerover", kick); // off a marker: carry on turning
     el.addEventListener("pointerleave", kick);
     el.addEventListener("focusout", kick);
     el.addEventListener("retarget", retarget);
@@ -272,6 +310,7 @@ export function Earth({
       ro.disconnect();
       io.disconnect();
       earth?.dispose();
+      el.removeEventListener("pointerover", kick);
       el.removeEventListener("pointerleave", kick);
       el.removeEventListener("focusout", kick);
       el.removeEventListener("retarget", retarget);
@@ -303,6 +342,11 @@ export function Earth({
           <span className="earth-name">{p.name}</span>
         </button>
       ))}
+      <button type="button" className={cx("earth-pause", pauseClassName)} aria-label={paused ? "Turn the globe" : "Pause the globe"} onClick={() => setChoice(!paused)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="currentColor" className="size-4">
+          <path d={paused ? "M6 3.5v13l11-6.500z" : "M5 3.500h3.500v13H5zM11.500 3.500H15v13h-3.500z"} />
+        </svg>
+      </button>
     </div>
   );
 }

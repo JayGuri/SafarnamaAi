@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ViewTransition } from "react";
 import { GuideStops } from "@/components/GuideMaps";
 import { ButtonLink, cx } from "@/components/ui";
 import { DESTINATIONS, getDestination, MONTH_NAMES, photoOf, planHref } from "@/lib/destinations";
@@ -70,7 +71,8 @@ export default async function DestinationPage({ params }: Props) {
               Plan {d.name}
             </ButtonLink>
           </div>
-          <figure className="relative h-72 sm:h-96 lg:h-[34rem]">
+          <ViewTransition name={`photo-${d.slug}`} share="morph" default="none">
+<figure className="relative h-72 sm:h-96 lg:h-[34rem]">
             <Image src={photo.src} alt={photo.alt} fill priority sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover" />
             <figcaption className="absolute right-2 bottom-2 rounded bg-night/80 px-2 py-0.5 text-xs">
               Photo:{" "}
@@ -87,6 +89,7 @@ export default async function DestinationPage({ params }: Props) {
               )}
             </figcaption>
           </figure>
+</ViewTransition>
         </div>
       </header>
 
@@ -156,9 +159,11 @@ export default async function DestinationPage({ params }: Props) {
             {near.map((n) => (
               <li key={n.slug}>
                 <Link href={`/destinations/${n.slug}`} className="group flex flex-col gap-2">
-                  <span className="relative block aspect-[3/2] overflow-hidden rounded-[var(--radius-card)]">
+                  <ViewTransition name={`photo-${n.slug}`} share="morph" default="none">
+<span className="relative block aspect-[3/2] overflow-hidden rounded-[var(--radius-card)]">
                     <Image src={photoOf(n).src} alt="" fill sizes="(min-width: 640px) 33vw, 100vw" className="object-cover" />
                   </span>
+</ViewTransition>
                   <span className="font-display text-xl underline-offset-4 group-hover:underline">{n.name}</span>
                 </Link>
               </li>

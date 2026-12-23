@@ -47,7 +47,7 @@ export function Dialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-md"} rounded-[var(--radius-card)] border border-rule bg-card p-0 text-ink shadow-[var(--shadow-lift)] open:animate-fade-in`}
+      className={`m-auto w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-md"} rounded-[var(--radius-card)] border border-rule bg-card p-0 text-ink shadow-[var(--shadow-lift)] dialog`}
     >
       {open && (
         <div className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-6">

@@ -186,6 +186,47 @@
   background: var(--color-rani);
   transform: scale(1.5);
 }
+.earth-pin[data-kind="to"] .earth-dot::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--color-marigold);
+  animation: ping 2.4s var(--ease-out-expo) infinite;
+}
+@keyframes ping {
+  from {
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+.earth-pause {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: 50%;
+  background: rgb(13 27 76 / 0.78);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 150ms, transform 150ms;
+}
+.earth-pause:hover {
+  background: var(--color-night-soft);
+}
+.earth-pause:active {
+  transform: scale(0.94);
+}
+.earth:not([data-ready="true"]) .earth-pause {
+  display: none;
+}
 .earth-pin[data-kind="from"] .earth-dot::before {
   background: #fff;
 }
@@ -250,6 +291,57 @@
   transform: scale(1.15);
 }
 
+/* ── The live tour on the home page ────────────────────────────────────────────────────────── */
+.tour li {
+  position: relative;
+}
+.tour li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 26px;
+  bottom: -26px;
+  left: 15px;
+  width: 3px;
+  background: rgb(201 23 93 / 0.3);
+}
+.tour-stop {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--color-rani);
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-rani);
+  font-weight: 800;
+  transition: background-color 250ms, color 250ms, box-shadow 250ms;
+}
+.tour [data-on] .tour-stop {
+  background: var(--color-rani);
+  color: #fff;
+  box-shadow: 0 0 0 5px rgb(201 23 93 / 0.18);
+}
+.tour button:hover .font-display {
+  color: var(--color-rani);
+}
+.tour-note {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transition: grid-template-rows 450ms var(--ease-out-expo), opacity 300ms, visibility 300ms;
+}
+.tour-note > span {
+  overflow: hidden;
+}
+.tour-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+}
+
 /* ── "How it works": a route that is drawn as you scroll to it ─────────────────────────────── */
 .how {
   position: relative;
@@ -302,6 +394,35 @@
     .how {
       view-timeline: --how block;
     }
+    .arrive,
+    .how-example {
+      animation: arrive var(--ease-out-expo) both;
+      animation-timeline: view();
+      animation-range: entry 30% cover 32%;
+    }
+    .arrive-late {
+      animation-range: entry 90% cover 42%;
+    }
+    .seat {
+      animation: pop var(--ease-out-expo) both;
+      animation-timeline: view();
+      animation-range: cover calc(12% + var(--i) * 5%) cover calc(20% + var(--i) * 5%);
+    }
+    @media (min-width: 1024px) {
+      .how-example {
+        animation-timeline: --how;
+        animation-range: cover 8% cover 17%;
+      }
+      .how-step:nth-child(2) .how-example {
+        animation-range: cover 19% cover 27%;
+      }
+      .how-step:nth-child(3) .how-example {
+        animation-range: cover 29% cover 37%;
+      }
+      .how-step:nth-child(4) .how-example {
+        animation-range: cover 38% cover 46%;
+      }
+    }
     .how-step:not(:last-child)::before {
       animation: draw-down linear both;
       animation-timeline: view();
@@ -313,15 +434,21 @@
         animation-timeline: --how !important;
       }
       .how-step:nth-child(1)::before {
-        animation-range: cover 20% cover 32% !important;
+        animation-range: cover 14% cover 24% !important;
       }
       .how-step:nth-child(2)::before {
-        animation-range: cover 32% cover 44% !important;
+        animation-range: cover 24% cover 34% !important;
       }
       .how-step:nth-child(3)::before {
-        animation-range: cover 44% cover 56% !important;
+        animation-range: cover 34% cover 42% !important;
       }
     }
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.94);
   }
 }
 @keyframes draw-down {
@@ -453,7 +580,69 @@
   }
 }
 
+/* ── Moving between pages: a guide's photo grows from its card into the page ───────────────── */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(.morph) {
+  animation-duration: 520ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+::view-transition-old(.morph),
+::view-transition-new(.morph) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  overflow: clip; /* the two crops differ; without this each spills out of the moving frame */
+}
+::view-transition-old(.morph):only-child {
+  animation-duration: 120ms;
+}
+::view-transition-group(site-header) {
+  z-index: 100;
+  animation: none;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+.dialog[open] {
+  animation: dialog-in 280ms var(--ease-out-expo);
+}
+.dialog[open]::backdrop {
+  animation: backdrop-in 280ms ease-out;
+}
+.menu-in {
+  animation: menu-in 260ms var(--ease-out-expo);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
   *,
   *::before,
   *::after {

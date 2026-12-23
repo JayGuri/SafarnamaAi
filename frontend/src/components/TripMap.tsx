@@ -56,7 +56,7 @@ export function mapData(it: Itinerary | null, day: number | "all", pins: Pin[] =
  * Day routes along real streets from the public OSRM router (OpenStreetMap data). Any day it can't route keeps
  * its straight line between stops, so the map never waits on it.
  */
-function useRoads(routes: GlobeRoute[]): GlobeRoute[] {
+export function useRoads(routes: GlobeRoute[]): GlobeRoute[] {
   const q = useQuery({
     queryKey: ["roads", routes],
     enabled: routes.length > 0,

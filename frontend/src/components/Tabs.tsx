@@ -31,7 +31,12 @@ export function Tabs<T extends string>({
     refs.current[n]?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className={cx("flex gap-1 rounded-full border border-rule bg-paper-deep p-1", className)}>
+    <div role="tablist" aria-label={label} className={cx("relative isolate flex rounded-full border border-rule bg-paper-deep p-1", className)}>
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-1 left-1 -z-10 rounded-full bg-ink transition-transform duration-300 ease-[var(--ease-out-expo)]"
+        style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${tabs.findIndex((t) => t.id === value) * 100}%)` }}
+      />
       {tabs.map((t, i) => {
         const selected = t.id === value;
         return (
@@ -56,8 +61,8 @@ export function Tabs<T extends string>({
               e.preventDefault();
             }}
             className={cx(
-              "h-10 flex-1 rounded-full px-4 text-sm font-semibold transition-colors duration-150",
-              selected ? "bg-ink text-paper" : "text-ink-soft hover:text-ink",
+              "h-10 min-w-0 flex-1 basis-0 cursor-pointer rounded-full px-2 text-sm font-semibold transition-colors duration-150",
+              selected ? "text-paper" : "text-ink-soft hover:text-ink",
             )}
           >
             {t.label}
