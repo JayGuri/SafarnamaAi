@@ -154,6 +154,7 @@ def test_same_place_catches_spelling_and_area_variants():
     assert same_place("Café Chocolatti, Calangute", "Cafe Chocolatti, Anjuna")
     assert same_place("Club Cabana", "Club Cubana")
     assert same_place("The Fat Fish", "Fat Fish Goa")
+    assert same_place("Hotel Pearl Palace", "Pearl Palace Hotel")
     assert not same_place("Baga Beach", "Calangute Beach")
     assert not same_place("Anjuna Beach", "Vagator Beach")
 

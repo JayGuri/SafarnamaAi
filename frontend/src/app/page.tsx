@@ -190,7 +190,7 @@ export default function Home() {
 
       <section className="bg-marigold">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <h2 className="text-4xl sm:text-6xl">Your plan takes a minute or two.</h2>
+          <h2 className="text-4xl sm:text-6xl">Your plan takes a few minutes.</h2>
           <ButtonLink href="/plan" size="lg" variant="accent">
             Plan a trip
           </ButtonLink>

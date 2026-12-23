@@ -41,6 +41,7 @@ export default function TripPage() {
         <RequireAuth>{() => <TripLoader id={id} />}</RequireAuth>
       ) : (
         <EmptyState
+          page
           title="Invalid trip link"
           action={<ButtonLink href="/trips">Your trips</ButtonLink>}
         >
@@ -66,6 +67,7 @@ function TripLoader({ id }: { id: string }) {
     if (trip.error instanceof ApiError && trip.error.status === 404)
       return (
         <EmptyState
+          page
           title="Trip not found"
           action={<ButtonLink href="/trips">Go to my trips</ButtonLink>}
         >
@@ -453,7 +455,7 @@ function Workspace({ trip }: { trip: TripOut }) {
         open={dialog === "versions"}
         onClose={close}
       />
-      <PublishDialog trip={trip} open={dialog === "publish"} onClose={close} />
+      <PublishDialog key={trip.title} trip={trip} open={dialog === "publish"} onClose={close} />
       <DeleteTripDialog
         trip={trip}
         open={dialog === "delete"}

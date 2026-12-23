@@ -406,15 +406,19 @@ export function EmptyState({
   title,
   children,
   action,
+  page,
 }: {
   title: string;
   children?: ReactNode;
   action?: ReactNode;
+  /** The message is the whole page, so its title is the page's main heading. */
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div className="flex flex-col items-start gap-3 rounded-[var(--radius-card)] bg-card p-8 sm:items-center sm:text-center">
       <Mark className="size-14" />
-      <h2 className="text-2xl">{title}</h2>
+      <Heading className="text-2xl">{title}</Heading>
       {children && <div className="max-w-md text-ink-soft">{children}</div>}
       {action}
     </div>

@@ -120,3 +120,21 @@ Not tested: a plan from the live AI provider after this change, Safari on a Mac 
 | Browser, 1366 px and 390 px, canned API | Planner, short-budget warning, home estimates and plan-in-progress page checked by eye |
 
 Not tested: a live AI plan with the new budget limits, Safari, and real phones.
+
+## 2026-12-23: final end-to-end check
+
+| Check | Result |
+|---|---|
+| Fresh `git clone --depth 1`, installed as the README says | Works; 10 MB of history instead of 326 MB |
+| Tests, lint and types on that clone, `npm audit` | 93 backend and 26 frontend tests passed; clean; 0 vulnerabilities |
+| `docker compose up --build` from that clone | Failed: `.env.example`'s `./data` overrode the container's `/data`. Fixed; site up, sign-up works, the account survives `down` and `up` |
+| Live site, 19 public pages at 1366 px and 390 px | No script errors, broken images, broken links or sideways scrolling |
+| Live site, real AI plan, Mumbai to Jaipur, 3 days | Ready in 196 s, ₹32,140 of a ₹50,000 budget. Changing by chat (11 s), sharing, restoring, journal photo and deleting the account all work |
+| Live site, real AI plan, Mumbai to Sri Lanka, 6 days | Ready in 280 s, ₹265,000 of a ₹360,000 budget |
+| Group trip between three people, production build, canned plans | Publish, join, full trip refused, copy, leave; contact details stay private |
+| Backend tests after the fixes | 94 passed; ruff clean |
+
+Most of the planning time is spent waiting for the free AI provider's per-minute limit. In these two plans 7 of 15 and 14
+of 45 places were not found on the map; the lookup was fixed afterwards.
+
+Not tested: Safari and real phones.

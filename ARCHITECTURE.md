@@ -29,7 +29,7 @@ Ollama model works with none.
 
 | Decision | Why |
 |---|---|
-| **Replace CrewAI with an explicit pipeline** | The six "agents" were prompts with personas; the real work (weather, places, arithmetic) was guessed. A pipeline lets code supply facts and check the model, runs in seconds instead of minutes, and is testable. |
+| **Replace CrewAI with an explicit pipeline** | The six "agents" were prompts with personas; the real work (weather, places, arithmetic) was guessed. A pipeline lets code supply facts and check the model, makes one short call per day, and is testable. |
 | **Structured itinerary (Pydantic schema) instead of markdown** | Days, items, costs and coordinates become data the UI can map, total, diff and edit. Rendered as text, so model output can never inject HTML. |
 | **Outline call + one call per day** | Small outputs are more reliable (especially on small local models), long trips don't hit output-token limits, days can run concurrently, and the UI can show each day as it lands. |
 | **Verify every place** with a location-biased geocoder | Catches hallucinated or wrong-city places; the UI marks them "unverified" instead of pinning them somewhere wrong. |
@@ -147,6 +147,10 @@ from an allowed `Origin` (CSRF defence; same-origin via the Next.js proxy satisf
 | `POST /api/auth/login` | – | `{email, password}` → user, sets cookie (throttled) |
 | `POST /api/auth/logout` | ✓ | revokes session |
 | `GET /api/auth/me` | ✓ | current user (401 if none) |
+| `GET /api/auth/session` | – | current user, or `null` when signed out |
+| `POST /api/auth/password` | ✓ | change the password |
+| `GET /api/auth/google/start` · `GET …/callback` | – | "Continue with Google", when it is set up |
+| `GET /api/places` | – | find a city for the planner's globe (rate-limited) |
 | `DELETE /api/auth/me` | ✓ | delete account and all of its data |
 | `POST /api/trips` | ✓ | `TripRequest` → `202` trip in `generating` |
 | `GET /api/trips` | ✓ | my trips (summaries) |
@@ -162,6 +166,7 @@ from an allowed `Origin` (CSRF defence; same-origin via the Next.js proxy satisf
 | `GET /api/community` | – | listings; filters `q, group_type, budget_tier, month, min_price, max_price, page` |
 | `POST /api/community` | ✓ | publish one of my ready trips as a group trip |
 | `GET /api/community/{id}` | – | listing + itinerary snapshot + seats + `joined` |
+| `PATCH /api/community/{id}` | ✓ organizer | change the contact details or refresh the published plan |
 | `DELETE /api/community/{id}` | ✓ organizer | remove listing |
 | `POST /api/community/{id}/join` · `DELETE …/join` | ✓ | join / leave (seat limit enforced in the DB transaction) |
 | `POST /api/community/{id}/clone` | ✓ | copy the itinerary into my trips |
@@ -182,8 +187,8 @@ from it (`npm run gen:api`).
    getting-there, tips, packing.
 4. **Days** — one LLM call per day (bounded concurrency `LLM_CONCURRENCY`), each given the outline,
    that day's weather, the interests, pace, group and per-day spending guide.
-5. **Verify** — geocode each place near the destination (radius ≈ 60 km); attach coordinates or
-   mark unverified.
+5. **Verify** — geocode each place near the destination (radius ≈ 60 km). A service that doesn't know a
+   place passes it to the next one; attach coordinates, or mark it unverified if none does.
 6. **Validate** — sort and de-overlap times, check dates and day count, compute budget, collect
    warnings.
 7. **Save** — write version 1; status `ready`.
@@ -207,7 +212,7 @@ is needed.
 
 Next.js (App Router) + TypeScript + Tailwind CSS 4. Data via TanStack Query over a typed client
 generated from OpenAPI. MapLibre maps (loaded on demand) and a WebGL Earth on the home page. Pages: landing, destination guides, sign in / sign up,
-plan (new trip wizard), trips (mine), trip detail (timeline + globe + chat + versions + share),
+plan (new trip wizard), trips (mine), trip detail (timeline + map + chat + versions + share),
 shared trip, community (browse / detail / publish), journal (per trip), about.
 
 ## 9. Security

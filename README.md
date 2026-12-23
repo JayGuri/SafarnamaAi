@@ -71,9 +71,11 @@ Costs are estimates for planning, not quotes.
 You need Python 3.12+ and Node 20.19+.
 
 ```bash
-git clone https://github.com/JayGuri/SafarnamaAi.git
+git clone --depth 1 https://github.com/JayGuri/SafarnamaAi.git
 cd SafarnamaAi
 ```
+
+`--depth 1` skips the old history, which still holds 300 MB of build files from the hackathon.
 
 **API**, in one terminal:
 

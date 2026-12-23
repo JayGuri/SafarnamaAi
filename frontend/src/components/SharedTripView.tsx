@@ -19,7 +19,7 @@ export function SharedTripView({ shareId, initial }: { shareId: string; initial?
       {shared.isPending && <LoadingBlock label="Loading shared plan" />}
       {shared.isError &&
         (revoked ? (
-          <EmptyState title="This link doesn't work" action={<ButtonLink href="/">Go to Safarnama</ButtonLink>}>
+          <EmptyState page title="This link doesn't work" action={<ButtonLink href="/">Go to Safarnama</ButtonLink>}>
             The owner may have stopped sharing this plan, or the link is incomplete.
           </EmptyState>
         ) : (

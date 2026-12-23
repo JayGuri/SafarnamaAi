@@ -20,7 +20,7 @@ export default function JournalPage() {
   if (!isResourceId(id)) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <EmptyState title="Invalid trip link" action={<ButtonLink href="/trips">Browse trips</ButtonLink>}>
+        <EmptyState page title="Invalid trip link" action={<ButtonLink href="/trips">Browse trips</ButtonLink>}>
           This trip URL isn&apos;t valid.
         </EmptyState>
       </div>
@@ -41,7 +41,7 @@ function Journal({ tripId }: { tripId: string }) {
   if (trip.isPending) return <LoadingBlock label="Loading journal" />;
   if (trip.isError)
     return trip.error instanceof ApiError && trip.error.status === 404 ? (
-      <EmptyState title="Trip not found">It may have been deleted.</EmptyState>
+      <EmptyState page title="Trip not found">It may have been deleted.</EmptyState>
     ) : (
       <ErrorState error={trip.error} onRetry={() => trip.refetch()} />
     );

@@ -1,10 +1,12 @@
 import { ButtonLink, EmptyState } from "@/components/ui";
 
+export const metadata = { title: "Page not found" };
+
 export default function NotFound() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-      <title>Page not found | Safarnama</title>
       <EmptyState
+        page
         title="This page isn't on the map"
         action={
           <div className="flex flex-wrap gap-2 sm:justify-center">

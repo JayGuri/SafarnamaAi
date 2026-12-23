@@ -71,6 +71,20 @@ async def test_geoapify_is_used_when_a_key_is_set(geo):
     assert await geo.near("Empire Cafe", KANDY) == LatLng(lat=7.2935, lng=80.641)
 
 
+@respx.mock
+async def test_a_place_one_service_does_not_know_is_asked_of_the_next(geo):
+    geo.s.geoapify_key = "k"
+    respx.get(re.compile("photon")).respond(503)
+    respx.get(re.compile("geoapify")).respond(json={"results": [{"name": "Kandy", "lat": 7.29, "lon": 80.64}]})
+    respx.get(re.compile("nominatim")).respond(json=[])
+    wiki = respx.get(re.compile("wikipedia")).respond(json={"query": {"pages": [
+        {"index": 1, "title": "Temple of the Tooth", "coordinates": [{"lat": 7.2936, "lon": 80.6413}]}]}})
+    assert await geo.near("Temple of the Tooth", KANDY) == LatLng(lat=7.2936, lng=80.6413)
+    assert await geo.near("Imaginary Cafe", KANDY) is None  # two services answered: it isn't there
+    await geo.near("Imaginary Cafe", KANDY)
+    assert wiki.call_count == 2  # and that answer is remembered
+
+
 def test_a_trip_is_planned_even_if_every_lookup_service_is_down(client, app, settings):
     down = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(403)))
     app.state.geo = app.state.planner.geo = Geocoder(down, settings, app.state.sessionmaker)

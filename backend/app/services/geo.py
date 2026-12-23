@@ -47,10 +47,12 @@ def place_key(name: str) -> str:
 
 
 def same_place(a: str, b: str) -> bool:
-    """Exact after normalising, one name extending the other ('Fat Fish' / 'Fat Fish Goa'), or a
-    near spelling ('Club Cabana' / 'Club Cubana')."""
+    """Exact after normalising, one name extending the other ('Fat Fish' / 'Fat Fish Goa'), the same
+    words in another order ('Hotel Pearl Palace' / 'Pearl Palace Hotel'), or a near spelling
+    ('Club Cabana' / 'Club Cubana')."""
     a, b = place_key(a), place_key(b)
     return (a == b or a.startswith(b + " ") or b.startswith(a + " ")
+            or sorted(a.split()) == sorted(b.split())
             or SequenceMatcher(None, a, b).ratio() >= 0.85)
 
 
@@ -192,20 +194,23 @@ class Geocoder:
     async def near(self, name: str, center: LatLng) -> LatLng | None:
         """Find a named place within the verification radius of `center`.
 
-        Raises GeoUnavailable when no service answers (the place is unchecked, not missing)."""
+        A service that doesn't know the place isn't the last word: the next one is asked. Raises
+        GeoUnavailable when no service answers (the place is unchecked, not missing)."""
         radius = self._radius(center)
-        key = f"poi:{center.lat:.2f},{center.lng:.2f},{radius:.0f}:{name.strip().lower()}"[:400]
+        key = f"poi2:{center.lat:.2f},{center.lng:.2f},{radius:.0f}:{name.strip().lower()}"[:400]
         hit, cached = await asyncio.to_thread(self._cache_get, key)
         if hit:
             return LatLng(**cached) if cached else None
+        answered, found = False, None
         for service in (self._photon, self._geoapify, self._nominatim_near, self._wikipedia):
             try:
                 points = await service(name, center, radius)
-                break
             except (GeoUnavailable, KeyError, IndexError, TypeError):
                 continue
-        else:
+            answered = True
+            if found := next((p for p in points if distance_km(p, center) <= radius), None):
+                break
+        if not answered:
             raise GeoUnavailable
-        found = next((p for p in points if distance_km(p, center) <= radius), None)
         await asyncio.to_thread(self._cache_put, key, found.model_dump() if found else None)
         return found

@@ -159,7 +159,7 @@ def collect_warnings(itin_days: list[Day], lodging: list[Lodging], budget: Budge
         warnings.append(f"Visited on more than one day: {', '.join(sorted(repeats))}. Ask the planner to swap them.")
     if unverified:
         warnings.append(f"{unverified} place{'s' if unverified != 1 else ''} could not be found "
-                        "on the map near the destination — double-check before you go.")
+                        "on the map near the destination, so double-check before you go.")
     if budget.status == "over":
         over = budget.estimated_total - budget.total_budget
         warnings.append(f"Estimated cost is {over:,.0f} {budget.currency} over your budget. "
@@ -274,7 +274,7 @@ class Planner:
             notes.append("Weather data was unavailable for these dates.")
         if not guide:
             notes.append("No travel guide was found for this destination, so suggestions rely "
-                         "on the AI's own knowledge — verify details.")
+                         "on the AI's own knowledge. Check the details before you go.")
 
         await self._progress(trip_id, "outlining", "Sketching the shape of your trip")
         prompt = prompts.outline(req, dest.country, guide_text, weather)

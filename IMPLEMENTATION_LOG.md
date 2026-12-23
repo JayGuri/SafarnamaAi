@@ -146,3 +146,13 @@ A full review listed 41 findings; the plan is in `docs/superpowers/plans/2026-12
   route is shown. It has a pause button, and starts paused for people who ask their device for less motion.
 - **Home page:** a live street map that walks through a day in Jaipur replaces the screenshot; examples arrive as the drawn route reaches them.
 - **Between pages:** a guide's photo grows from its card into the page (React `ViewTransition`; other browsers just change page).
+
+## 2026-12-23: fixes from the final check
+
+- Place lookup: when one service answered "I don't know it", the others were never asked, so sights known only to
+  Wikipedia were marked as missing. Every service is now asked in turn, and names with the same words in another order match
+  ("Hotel Pearl Palace" and "Pearl Palace Hotel"). Old "not found" answers in the cache are ignored.
+- Docker Compose sets the database folder itself, so copying `.env.example` no longer stops the API from starting.
+- Renaming a trip updates the title offered when publishing it. Error pages have a main heading and the 404 page its own
+  title. Added `favicon.ico`. The home page says a plan takes "a few minutes", which is what it takes.
+- README clones with `--depth 1`; the hackathon's committed build files make the full history 326 MB.

@@ -30,7 +30,7 @@ export function ListingView({ id, initial }: { id: string; initial?: ListingDeta
   if (!validId) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <EmptyState title="Invalid group trip link" action={<ButtonLink href="/community">Browse group trips</ButtonLink>}>
+        <EmptyState page title="Invalid group trip link" action={<ButtonLink href="/community">Browse group trips</ButtonLink>}>
           This group trip URL isn&apos;t valid.
         </EmptyState>
       </div>
@@ -42,7 +42,7 @@ export function ListingView({ id, initial }: { id: string; initial?: ListingDeta
       {listing.isPending && <LoadingBlock label="Loading group trip" />}
       {listing.isError && !listing.data &&
         (listing.error instanceof ApiError && listing.error.status === 404 ? (
-          <EmptyState title="Group trip not found" action={<ButtonLink href="/community">Browse group trips</ButtonLink>}>
+          <EmptyState page title="Group trip not found" action={<ButtonLink href="/community">Browse group trips</ButtonLink>}>
             The organiser may have removed it.
           </EmptyState>
         ) : (
